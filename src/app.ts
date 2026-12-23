@@ -134,6 +134,7 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
   });
   painel('POST', '/categorias', async (c, l) => { const id = catalogo.salvarCategoria(db, l.id, null, await c.corpo()); mudouCatalogo(l); return { id }; });
   painel('PATCH', '/categorias/:id', async (c, l) => { catalogo.salvarCategoria(db, l.id, c.params.id, await c.corpo()); mudouCatalogo(l); return { ok: true }; });
+  painel('PUT', '/categorias', async (c, l) => { catalogo.ordenarCategorias(db, l.id, (await c.corpo()).ordem); mudouCatalogo(l); return { ok: true }; });
   painel('DELETE', '/categorias/:id', (c, l) => { catalogo.apagarCategoria(db, l.id, c.params.id); mudouCatalogo(l); return { ok: true }; });
   /** Sem `aplicar=1`, só confere: o lojista vê o que vai mudar antes. */
   painel('POST', '/planilha', async (c, l) => {

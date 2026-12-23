@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node src/servidor.ts",
+    "demo": "node scripts/demo.ts",
     "dev": "node --watch src/servidor.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
@@ -22,6 +23,8 @@
     "@fontsource-variable/hanken-grotesk": "^5.3.1",
     "@types/node": "^22.20.8",
     "@types/qrcode": "^1.5.6",
-    "typescript": "^7.1.2"
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "zxing-wasm": "^3.1.9"
   }
 }

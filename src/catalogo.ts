@@ -83,6 +83,11 @@ export function salvarCategoria(db: Banco, loja: string, id: string | null, b: R
   db.prepare('INSERT INTO categorias (id, loja_id, nome, posicao) VALUES (?,?,?,(SELECT coalesce(max(posicao),0)+1 FROM categorias WHERE loja_id = ?))').run(novo, loja, nome, loja);
   return novo;
 }
+/** Grava a ordem em que as categorias aparecem no totem. */
+export function ordenarCategorias(db: Banco, loja: string, ids: unknown) {
+  if (!Array.isArray(ids) || ids.length > 500 || ids.some((x) => typeof x !== 'string')) throw invalido('Ordem: mande a lista de categorias.');
+  transacao(db, () => ids.forEach((id: string, i) => { if (!db.prepare('UPDATE categorias SET posicao = ? WHERE loja_id = ? AND id = ? AND ativo = 1 AND externo IS NULL').run(i, loja, id).changes) throw naoAchei('Categoria'); }));
+}
 export function apagarCategoria(db: Banco, loja: string, id: string) {
   transacao(db, () => {
     if (!db.prepare('UPDATE categorias SET ativo = 0 WHERE loja_id = ? AND id = ? AND ativo = 1 AND externo IS NULL').run(loja, id).changes) throw naoAchei('Categoria');
