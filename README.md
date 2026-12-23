@@ -5,6 +5,11 @@ Totem de autoatendimento para qualquer aparelho com tela de toque, ligado a qual
 Tablet Android, iPad, computador com Windows ou totem profissional: se abre um navegador, serve. O cliente
 escolhe na tela, paga com Pix ali mesmo ou leva a senha até o caixa. Cartão ainda não.
 
+![Início, cardápio, pedido e senha no totem](docs/imagens/totem.png)
+
+Laranja, branco e preto é a identidade de fábrica. Em *Loja e aparência* cada loja põe a própria cor e o logo, e
+o totem ajusta os tons para continuar legível.
+
 ## Ver funcionando em um minuto
 
 Precisa do [Node.js](https://nodejs.org) 22.18 ou mais novo.
@@ -16,6 +21,8 @@ npm run demo
 
 Abra `http://localhost:3500/painel/` e entre com `demo@totem.test` / `demonstracao`. É uma lanchonete
 inventada, com 60 dias de vendas. O totem fica em `/totem/` e a TV de senhas em `/senhas/`.
+
+![Produtos no painel da loja](docs/imagens/painel.png)
 
 ## Colocar para valer
 
@@ -121,5 +128,5 @@ npm run test:telas    # navegador (Chromium; CHROMIUM=/caminho se não estiver n
 ```
 
 Um processo Node, SQLite embutido, telas em JavaScript sem etapa de construção. A única dependência em produção é
-`qrcode`. Desenho e decisões em `docs/superpowers/specs/`. Letras: Big Shoulders Display e Hanken Grotesk
+`qrcode`. Desenho e decisões em `docs/superpowers/specs/`. Letras: Bricolage Grotesque e Geist
 (SIL Open Font License, em `publico/fontes/`).

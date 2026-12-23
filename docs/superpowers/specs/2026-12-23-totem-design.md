@@ -44,5 +44,6 @@ Tudo calculado no próprio servidor, sem serviço pago nem dado de cliente saind
 - **Contagem de uso**: só números por dia, nada que ligue a uma pessoa.
 
 ## Visual
-Cartaz de preço de feira: papel claro, tinta escura, a cor da loja em blocos chapados, algarismos altos e
-condensados com os centavos no alto. A sacola é uma tira de cupom que cresce.
+Preto, branco e laranja `#ff6a00`, na linha do site do FiveBot: tela inicial preta com luz laranja, título forte com a
+última parte da frase inclinada e na cor da loja, botões em pílula, cartões arredondados. Só o sistema visual, sem logo
+nem marca. A cor da loja troca o laranja; os outros tons saem dela por cálculo, com contraste de leitura garantido.
