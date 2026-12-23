@@ -1,0 +1,39 @@
+# Totem Livre — desenho
+
+Aprovado em 23/12/2026: Pix confirmado na tela e pagamento no caixa. **Sem cartão por enquanto.**
+
+## Para quê
+Totem de autoatendimento que roda em qualquer aparelho com tela de toque e se liga a qualquer PDV sem
+projeto de integração. Produto separado do Modufy, para vender também a quem usa outro PDV.
+
+## Objetivos
+- Abrir um endereço no navegador, digitar um código de 6 números no painel e o aparelho está pronto.
+- Três formas de ligar ao PDV: Modufy (conector pronto), API/webhook (configurado na tela) e PDV fechado
+  (cupom com códigos de barras que o caixa lê).
+- O pedido nunca some nem entra duas vezes no PDV. Na dúvida, o sistema pergunta ao lojista.
+- Sem internet, segue vendendo para pagar no caixa.
+- Quem usa cadeira de rodas ou enxerga pouco compra sozinho.
+
+## Fora
+Cartão/TEF, nota fiscal, estoque, painel de chamada de senha, câmera como leitor.
+
+## Caminhos considerados
+1. **App web em tela cheia + servidor próprio (escolhido)**: um só programa para Android, iPad, Windows e
+   totem profissional; atualiza sozinho. Custo: impressão silenciosa depende do navegador.
+2. App nativo por plataforma: melhor acesso à impressora, três programas para manter.
+3. Módulo dentro do Modufy: mais rápido, mas só serve a quem usa o Modufy.
+
+## Regras que valem
+- Dinheiro em centavos inteiros. O preço é sempre o do servidor; se mudou, o cliente é avisado antes de pagar.
+- O número do pedido (UUID) nasce no totem e é a chave de idempotência até o PDV.
+- Senha = letra do aparelho + número do dia (A012). Funciona sem internet, sem repetir entre aparelhos.
+- Pix abandonado é cancelado no provedor. Se o pagamento entrou no meio do caminho, o pedido vale.
+- Pedido Pix só vai ao PDV depois de pago (no Modufy o pedido nasce com a cobrança e é cancelado se não for paga).
+- Envio sem resposta não é repetido sozinho, a não ser que o PDV reconheça o pedido repetido.
+- Segredos cifrados no banco e nunca devolvidos à tela.
+- O endereço do PDV é digitado pelo lojista: rede interna só com `PERMITIR_REDE_LOCAL=1`.
+- Tela parada pergunta "ainda está aí?" e volta ao início apagando nome e CPF.
+
+## Visual
+Cartaz de preço de feira: papel claro, tinta escura, a cor da loja em blocos chapados, algarismos altos e
+condensados com os centavos no alto. A sacola é uma tira de cupom que cresce.

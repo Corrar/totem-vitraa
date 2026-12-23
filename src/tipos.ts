@@ -1,0 +1,27 @@
+export interface Opcao { id: string; nome: string; preco: number; codigo: string | null }
+export interface Grupo { id: string; nome: string; min: number; max: number; opcoes: Opcao[] }
+export interface ItemPedido {
+  produtoId: string; externo: string | null; codigo: string | null; nome: string; quantidade: number; precoUnitario: number; total: number;
+  opcoes: { id: string; nome: string; preco: number; codigo: string | null }[];
+}
+export interface ConfigLoja {
+  modo: 'comida' | 'varejo'; cor: string; logo: string | null; chamada: string; perguntarConsumo: boolean;
+  nomeCliente: 'nao' | 'opcional' | 'obrigatorio'; ociosidadeS: number; caixa: boolean; rodape: string; repetirCodigo: boolean;
+}
+export const CONFIG_PADRAO: ConfigLoja = {
+  modo: 'comida', cor: '#d7261e', logo: null, chamada: 'Peça aqui, sem fila', perguntarConsumo: true, nomeCliente: 'opcional',
+  ociosidadeS: 60, caixa: true, rodape: 'Obrigado pela preferência!', repetirCodigo: false,
+};
+export type Pagamento = 'pix' | 'caixa';
+export type EstadoPedido = 'aguardando_pagamento' | 'cancelando' | 'confirmado' | 'concluido' | 'cancelado';
+/** `dispensado`: a loja não tem PDV ligado (o caixa lê o cupom). */
+export type Envio = 'aguardando' | 'pendente' | 'enviando' | 'enviado' | 'falhou' | 'incerto' | 'dispensado';
+export interface PixGuardado { origem: 'mercadopago' | 'conector'; idExterno?: string; copiaECola?: string }
+export interface Pedido {
+  id: string; loja_id: string; aparelho_id: string; letra: string; numero: number; dia: string; consumo: 'aqui' | 'levar' | null;
+  nome: string | null; documento: string | null; itens: ItemPedido[]; total: number; pagamento: Pagamento; estado: EstadoPedido; pago_em: number | null;
+  pix: PixGuardado | null; pix_expira: number | null; sem_internet: number; avisos: string[]; criado_em: number;
+  envio: Envio; tentativas: number; proxima: number; erro: string | null; numero_externo: string | null;
+}
+export const senhaDe = (p: { letra: string; numero: number }) => p.letra + String(p.numero).padStart(3, '0');
+export const reais = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
