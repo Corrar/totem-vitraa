@@ -12,7 +12,7 @@ export interface ConfigLoja {
   /** Oferecer o que combina antes de pagar. */ sugerir: boolean; observacoes: boolean; mostrarEspera: boolean; horarios: Janela[];
 }
 export const CONFIG_PADRAO: ConfigLoja = {
-  modo: 'comida', cor: '#d7261e', logo: null, chamada: 'Peça aqui, sem fila', perguntarConsumo: true, nomeCliente: 'opcional',
+  modo: 'comida', cor: '#16a34a', logo: null, chamada: 'Peça aqui, sem fila', perguntarConsumo: true, nomeCliente: 'opcional',
   ociosidadeS: 60, caixa: true, rodape: 'Obrigado pela preferência!', repetirCodigo: false,
   sugerir: true, observacoes: true, mostrarEspera: true, horarios: [],
 };

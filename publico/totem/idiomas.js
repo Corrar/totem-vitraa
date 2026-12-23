@@ -1,7 +1,7 @@
 // A chave é a própria frase em português. O nome dos produtos fica como o lojista escreveu.
 export const FRASES = {
   'Só um instante…': ['One moment…', 'Un momento…'], 'Sem internet': ['Offline', 'Sin internet'], 'Cancelar': ['Cancel', 'Cancelar'], 'Contraste': ['Contrast', 'Contraste'], 'Tela baixa': ['Lower screen', 'Pantalla baja'], 'Ouvir': ['Read aloud', 'Escuchar'],
-  'Toque para começar': ['Touch to start', 'Toque para empezar'], 'Toque aqui ou passe o produto no leitor': ['Touch here or scan a product', 'Toque aquí o escanee un producto'], 'Fechado agora': ['Closed now', 'Cerrado ahora'],
+  'Autoatendimento': ['Self-service', 'Autoservicio'], 'Toque para começar': ['Touch to start', 'Toque para empezar'], 'Toque aqui ou passe o produto no leitor': ['Touch here or scan a product', 'Toque aquí o escanee un producto'], 'Fechado agora': ['Closed now', 'Cerrado ahora'],
   'É para comer aqui ou levar?': ['Eat in or take away?', '¿Para comer aquí o llevar?'], 'Comer aqui': ['Eat in', 'Comer aquí'], 'Para levar': ['Take away', 'Para llevar'],
   'Buscar': ['Search', 'Buscar'], 'Categorias': ['Categories', 'Categorías'], 'Sua sacola': ['Your bag', 'Su bolsa'], 'Destaques': ['Favourites', 'Destacados'], 'Outros': ['Other', 'Otros'], 'Produtos': ['Products', 'Productos'], 'Acabou': ['Sold out', 'Agotado'], 'Resta 1': ['1 left', 'Queda 1'], 'Restam {n}': ['{n} left', 'Quedan {n}'], '{n} na sacola': ['{n} in the bag', '{n} en la bolsa'], 'De {de} por {por}': ['Was {de}, now {por}', 'Antes {de}, ahora {por}'],
   'novo': ['new', 'nuevo'], 'vegetariano': ['vegetarian', 'vegetariano'], 'vegano': ['vegan', 'vegano'], 'sem glúten': ['gluten free', 'sin gluten'], 'sem lactose': ['lactose free', 'sin lactosa'], 'picante': ['spicy', 'picante'],

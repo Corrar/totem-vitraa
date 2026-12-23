@@ -9,7 +9,7 @@ export const $ = (s, em = document) => em.querySelector(s);
 export const pintar = (el, m) => { el.innerHTML = parte(m); return el; };
 
 export const reais = (c) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-export const preco = (c) => html`<span class="preco" role="img" aria-label="${reais(c)}"><i aria-hidden="true">R$</i><b aria-hidden="true">${Math.floor(c / 100).toLocaleString('pt-BR')}</b><sup aria-hidden="true">${String(c % 100).padStart(2, '0')}</sup></span>`;
+export const preco = (c) => html`<span class="preco" role="img" aria-label="${reais(c)}"><i aria-hidden="true">R$</i><b aria-hidden="true">${Math.floor(c / 100).toLocaleString('pt-BR')}</b><sup aria-hidden="true">,${String(c % 100).padStart(2, '0')}</sup></span>`;
 
 export class ErroApi extends Error { constructor(status, e = {}) { super(e.mensagem ?? 'Algo deu errado. Tente de novo.'); this.status = status; this.codigo = e.codigo ?? ''; this.extra = e; } }
 /** `status` 0 = não houve resposta: sem rede, ou o servidor demorou demais. */
@@ -23,10 +23,31 @@ export async function api(metodo, caminho, corpo, { tempo = 20_000, tipo } = {})
   return j;
 }
 
-/** Preto ou branco, o que lê melhor sobre a cor da loja. */
+/** A última parte da frase ganha a cor da loja: depois da última vírgula ou, sem vírgula, a última palavra. */
+export function realce(frase) {
+  const s = String(frase).trim(); const v = s.lastIndexOf(', '); const corte = v > 0 ? v + 2 : s.lastIndexOf(' ') + 1;
+  return corte > 0 ? html`${s.slice(0, corte)}<em>${s.slice(corte)}</em>` : html`${s}`;
+}
+
+const NOITE = '#0a0f1a', PAPEL = '#fafaf7';
+const luz = (cor) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(cor.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+export const contraste = (a, b) => { const [x, y] = [luz(a), luz(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+/** Matiz da loja com outra claridade (0 a 1). */
+function comLuz(cor, l, vivo = 1) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(cor.slice(i, i + 2), 16) / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, m = (mx + mn) / 2;
+  const h = !d ? 0 : mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; const s = d ? (d / (1 - Math.abs(2 * m - 1))) * vivo : 0;
+  const a = s * Math.min(l, 1 - l); const canal = (n) => { const k = (n + h * 2) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); };
+  return `#${canal(0)}${canal(8)}${canal(4)}`;
+}
+/** Da cor da loja saem as outras quatro, cada uma já com contraste de leitura garantido onde é usada. */
+export function paleta(cor) {
+  const claridade = (() => { const c = [1, 3, 5].map((i) => parseInt(cor.slice(i, i + 2), 16) / 255); return (Math.max(...c) + Math.min(...c)) / 2; })();
+  let texto = cor, l = claridade; while (Math.min(contraste(texto, PAPEL), contraste(texto, comLuz(cor, 0.93))) < 4.5 && l > 0) { l = Math.max(0, l - 0.01); texto = comLuz(cor, l); }
+  let brilho = cor; l = Math.max(claridade, 0.58); do { brilho = comLuz(cor, l, 0.9); l += 0.01; } while (contraste(brilho, NOITE) < 8 && l < 1);
+  // Branco enquanto der para ler em letra grande (3:1), que é onde a cor da loja vira fundo.
+  return { cor, sobre: contraste('#ffffff', cor) >= 3 ? '#ffffff' : NOITE, texto, brilho, suave: comLuz(cor, 0.93) };
+}
 export function aplicarCor(cor) {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(cor.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  const luz = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  document.documentElement.style.setProperty('--cor', cor);
-  document.documentElement.style.setProperty('--sobre-cor', 1.05 / (luz + 0.05) >= (luz + 0.05) / 0.055 ? '#fff' : '#14110f');
+  const p = paleta(cor); const e = document.documentElement.style;
+  e.setProperty('--cor', p.cor); e.setProperty('--sobre-cor', p.sobre); e.setProperty('--cor-texto', p.texto); e.setProperty('--brilho', p.brilho); e.setProperty('--suave', p.suave);
 }

@@ -19,8 +19,8 @@ function desenhar() {
   if (!est) return;
   if (chamando) { document.body.dataset.modo = 'chamando'; pintar(tela, html`<section class="chamada" role="alert"><p>Pedido pronto</p><b class="senha">${chamando.senha}</b>${chamando.nome ? html`<p class="nome">${chamando.nome}</p>` : ''}</section>`); return; }
   document.body.dataset.modo = 'lista';
-  pintar(tela, html`<header>${est.loja.logo ? html`<img src="${est.loja.logo}" alt="${est.loja.nome}">` : html`<strong>${est.loja.nome}</strong>`}${semRede ? html`<span class="rede">Sem conexão</span>` : ''}<time>${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time></header>
-    <section class="prontos"><h1>Pode retirar</h1><ul>${est.prontos.slice(0, 8).map(senha)}</ul>${est.prontos.length ? '' : html`<p>Sua senha aparece aqui quando ficar pronta.</p>`}</section>
+  pintar(tela, html`<header>${est.loja.logo ? html`<img src="${est.loja.logo}" alt="${est.loja.nome}">` : html`<strong data-letra="${est.loja.nome.trim().slice(0, 1).toUpperCase()}">${est.loja.nome}</strong>`}${semRede ? html`<span class="rede">Sem conexão</span>` : ''}<time>${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time></header>
+    <section class="prontos"><h1>Pode <em>retirar</em></h1><ul>${est.prontos.slice(0, 8).map(senha)}</ul>${est.prontos.length ? '' : html`<p>Sua senha aparece aqui quando ficar pronta.</p>`}</section>
     <section class="fazendo"><h2>Preparando</h2><ul>${est.preparando.slice(0, 18).map(senha)}</ul>${est.preparando.length > 18 ? html`<p>e mais ${est.preparando.length - 18}</p>` : ''}${est.espera ? html`<p class="espera">Está levando cerca de <b>${est.espera} min</b></p>` : ''}</section>`);
 }
 async function carregar() {
@@ -42,7 +42,7 @@ async function vincular() {
   while (!est) {
     try {
       const v = await api('POST', '/api/vinculo', { tipo: 'senhas' });
-      pintar(tela, html`<section class="vinculo"><h1>Vincule esta TV</h1><p>No painel da loja, abra <b>Aparelhos</b> e digite:</p><p class="codigo senha">${v.codigo.slice(0, 3)} ${v.codigo.slice(3)}</p><div class="qr">${bruto(v.qr)}</div></section>`);
+      pintar(tela, html`<section class="vinculo"><h1>Vincule esta <em>TV</em></h1><p>No painel da loja, abra <b>Aparelhos</b> e digite:</p><p class="codigo senha">${v.codigo.slice(0, 3)} ${v.codigo.slice(3)}</p><div class="qr">${bruto(v.qr)}</div></section>`);
       const ate = Date.now() + 590_000; let s = 'esperando';
       while (s === 'esperando' && Date.now() < ate) { await pausa(2000); s = await api('GET', '/api/vinculo').then((r) => r.situacao, (e) => { if (e.status === 0) return 'esperando'; throw e; }); }
       if (s === 'vinculado') { vinculando = false; void carregar(); return; }
