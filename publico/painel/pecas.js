@@ -1,12 +1,12 @@
 // Peças que todas as páginas do painel usam.
 import { $, html, pintar } from '/comum/util.js';
+export { emCentavos } from '/comum/util.js';
 
 export const janela = $('#janela'); const recado = $('#recado');
 let aoSair = () => undefined; export const quandoSair = (f) => { aoSair = f; };
 let tRecado;
 export const avisar = (m) => { recado.textContent = m; recado.hidden = false; clearTimeout(tRecado); tRecado = setTimeout(() => { recado.hidden = true; }, 6000); };
 export const emReais = (c) => (c / 100).toFixed(2).replace('.', ',');
-export const emCentavos = (t) => { const s = String(t).replace(/[R$\s]/g, ''); const n = Number(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s); if (!s || !Number.isFinite(n) || n < 0) throw new Error(`“${t}” não é um preço. Escreva assim: 12,90`); return Math.round(n * 100); };
 export const hora = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 export const quando = (ms) => (ms ? new Date(ms).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca');
 export const campo = (rotulo, nome, valor = '', x = {}) => html`<label>${rotulo}${x.ajuda ? html`<small>${x.ajuda}</small>` : ''}<input name="${nome}" type="${x.tipo ?? 'text'}" value="${valor ?? ''}" placeholder="${x.dica ?? ''}" autocomplete="${x.auto ?? 'off'}" ${x.obrigatorio ? 'required' : ''} ${x.min ? html`min="${x.min}"` : ''} ${x.max ? html`max="${x.max}"` : ''}></label>`;

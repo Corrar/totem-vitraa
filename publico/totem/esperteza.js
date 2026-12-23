@@ -46,3 +46,12 @@ export function sugerir(est, itens, valor, max = 3) {
   const vitrine = [...est.produtos.filter((p) => p.destaque).map((p) => p.id), ...(est.populares ?? [])].filter((id) => { const p = por.get(id); return p && !cats.has(p.categoria) && p.preco <= valor; });
   return [...new Set([...aprendidos, ...vitrine])].filter((id) => { const p = por.get(id); return p?.disponivel && p.preco > 0 && !na.has(id); }).slice(0, max);
 }
+
+const DIAS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** A mesma conta de `src/horario.ts`, para o totem saber sem internet se a loja está aberta (o teste compara as duas). */
+export function dentro(janelas, fuso, ms) {
+  if (!janelas?.length) return true;
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: fuso, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(ms).map((x) => [x.type, x.value]));
+  const dia = DIAS.indexOf(p.weekday), minuto = Number(p.hour) * 60 + Number(p.minute), ontem = (dia + 6) % 7;
+  return janelas.some((j) => (j.de < j.ate ? j.dias.includes(dia) && minuto >= j.de && minuto < j.ate : (j.dias.includes(dia) && minuto >= j.de) || (j.dias.includes(ontem) && minuto < j.ate)));
+}

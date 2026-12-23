@@ -9,6 +9,16 @@ export const $ = (s, em = document) => em.querySelector(s);
 export const pintar = (el, m) => { el.innerHTML = parte(m); return el; };
 
 export const reais = (c) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+/** O que o lojista digita → centavos, com a mesma regra da planilha (`src/csv.ts`): "1.234" é mil, mais de duas casas não passa. */
+export function emCentavos(texto) {
+  const erro = () => new Error(`“${texto}” não é um preço. Escreva assim: 12,90`); let t = String(texto).replace(/r\$|\s/gi, '');
+  if (!/^\d[\d.,]*$/.test(t)) throw erro();
+  const v = t.lastIndexOf(','), p = t.lastIndexOf('.');
+  if (v >= 0 && p >= 0) t = v > p ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, ''); else if (v >= 0) t = t.replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+  if (!/^\d+(\.\d+)?$/.test(t)) throw erro();
+  const [int, dec = ''] = t.split('.'); if (int.length > 8 || dec.replace(/0+$/, '').length > 2) throw erro();
+  return Number(int) * 100 + Number(dec.slice(0, 2).padEnd(2, '0'));
+}
 export const preco = (c) => html`<span class="preco" role="img" aria-label="${reais(c)}"><i aria-hidden="true">R$</i><b aria-hidden="true">${Math.floor(c / 100).toLocaleString('pt-BR')}</b><sup aria-hidden="true">,${String(c % 100).padStart(2, '0')}</sup></span>`;
 
 export class ErroApi extends Error { constructor(status, e = {}) { super(e.mensagem ?? 'Algo deu errado. Tente de novo.'); this.status = status; this.codigo = e.codigo ?? ''; this.extra = e; } }

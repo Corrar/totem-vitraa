@@ -32,7 +32,7 @@ async function carregar() {
     primeira = false; ouvir(); if (chamando) return; desenhar(); proxima();
   } catch (e) {
     if (e.status === 401) { fonte?.close(); fonte = null; est = null; void vincular(); return; }
-    semRede = true; if (est) desenhar(); else pintar(tela, html`<section class="vinculo"><h1>Sem conexão com o servidor</h1></section>`);
+    semRede = true; if (est) desenhar(); else { pintar(tela, html`<section class="vinculo"><h1>Sem conexão com o servidor</h1></section>`); setTimeout(carregar, 4_000); }
   }
 }
 function ouvir() { if (fonte) return; fonte = new EventSource('/api/senhas/eventos'); fonte.addEventListener('atualizar', () => void carregar()); fonte.onopen = () => void carregar(); fonte.onerror = () => { if (fonte?.readyState === 2) fonte = null; }; }

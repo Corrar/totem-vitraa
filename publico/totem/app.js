@@ -2,7 +2,7 @@ import { $, api, aplicarCor, bruto, ErroApi, html, pintar, preco, realce, reais 
 import { imprimir } from '/comum/cupom.js';
 import { calar, dizer, quandoTiverVoz, soletrar, temVoz } from '/comum/voz.js';
 import { contar, mandar, naoAchou } from '/totem/contagem.js';
-import { procurar, sugerir } from '/totem/esperteza.js';
+import { dentro, procurar, sugerir } from '/totem/esperteza.js';
 import { erroDito, falar, idioma, IDIOMAS, t } from '/totem/idiomas.js';
 import { digitar, tecladoLetras, tecladoNumeros } from '/totem/teclado.js';
 import { esquecer, estadoGuardado, fila, guardarEstado, porNaFila, proximoNumero, temGuarda, tirarDaFila, usarNumero, uuid } from '/totem/guarda.js';
@@ -17,6 +17,7 @@ const produto = (id) => est.produtos.find((p) => p.id === id);
 const precoItem = (i) => { const p = produto(i.produtoId); return p.preco + p.adicionais.flatMap((g) => g.opcoes).filter((o) => i.opcoes.includes(o.id)).reduce((s, o) => s + o.preco, 0); };
 const aPagar = () => total() - (v.cupom?.desconto ?? 0);
 const total = () => v.itens.reduce((s, i) => s + precoItem(i) * i.quantidade, 0);
+const deLinha = (n) => v.itens.find((i) => i.n === Number(n)); let serie = 0;
 const quantos = () => v.itens.reduce((s, i) => s + i.quantidade, 0);
 const nomesOpcoes = (i) => produto(i.produtoId).adicionais.flatMap((g) => g.opcoes).filter((o) => i.opcoes.includes(o.id)).map((o) => o.nome);
 const temPix = () => est.loja.pix && conectado;
@@ -27,6 +28,7 @@ let tRecado;
 function avisar(m, ms = 5000) { recado.textContent = m; recado.hidden = false; clearTimeout(tRecado); tRecado = setTimeout(() => { recado.hidden = true; }, ms); }
 function ir(nova) {
   if (tela === 'busca' && nova !== 'busca' && v.busca.trim().length >= 3 && !procurar(est.produtos, est.categorias, v.busca).length) naoAchou(v.busca);
+  if (nova === 'pagamento') v.precoMudou = false;
   tela = nova; document.body.dataset.tela = nova;
   if (folha.open) folha.close();
   desenhar(); palco.scrollTop = 0;
@@ -39,6 +41,8 @@ function desenhar() {
   pintar(palco, TELAS[tela]());
   if (tela === 'cardapio') centrarCategoria();
 }
+/** Atualizou por conta própria: quem está escolhendo não pode voltar para o topo da lista. */
+function refazer() { const y = $('#vitrine')?.scrollTop ?? 0, l = $('.tira ul')?.scrollTop ?? 0; desenhar(); if ($('#vitrine')) $('#vitrine').scrollTop = y; const u = $('.tira ul'); if (u) u.scrollTop = l; }
 const marca = () => (est.loja.logo ? html`<img class="logo" src="${est.loja.logo}" alt="${est.loja.nome}">` : html`<strong class="marca" data-letra="${est.loja.nome.trim().slice(0, 1).toUpperCase()}"><span>${est.loja.nome}</span></strong>`);
 const ajudas = () => html`<div class="ajudas"><button type="button" data-acao="contraste" aria-pressed="${document.body.classList.contains('contraste')}">${icone('contraste')}<span>${t('Contraste')}</span></button><button type="button" data-acao="alcance" aria-pressed="${document.body.classList.contains('alcance')}">${icone('alcance')}<span>${t('Tela baixa')}</span></button>${temVoz() ? html`<button type="button" data-acao="ouvir" aria-pressed="${ouvindo}">${icone('ouvir')}<span>${t('Ouvir')}</span></button>` : ''}</div>`;
 const linguas = () => html`<div class="linguas">${IDIOMAS.map(([id, nome, lingua]) => html`<button type="button" data-acao="idioma" data-v="${id}" lang="${lingua}" aria-pressed="${id === idioma}">${nome}</button>`)}</div>`;
@@ -78,11 +82,11 @@ const TELAS = {
   cupom: () => html`<section class="digita"><h1>${realce(t('Digite o código do cupom'))}</h1><p class="campo" id="campo">${v.cupomTexto || html`<span>${t('Código')}</span>`}</p>${tecladoLetras()}<div class="acoes"><button type="button" class="segundo" data-acao="pagamento">${t('Voltar')}</button><button type="button" class="principal" data-acao="cupom-ok">${t('Usar cupom')}</button></div></section>`,
   nome: () => html`<section class="digita"><h1>${realce(t('Como podemos chamar você?'))}</h1><p class="campo" id="campo">${v.nome || html`<span>${t('Seu primeiro nome')}</span>`}</p>${tecladoLetras()}<div class="acoes"><button type="button" class="segundo" data-acao="cardapio">${t('Voltar')}</button><button type="button" class="principal" data-acao="nome-ok">${v.nome || est.loja.nomeCliente === 'obrigatorio' ? t('Continuar') : t('Pular')}</button></div></section>`,
   documento: () => html`<section class="digita"><h1>${realce(t('Digite seu CPF para pagar com Pix'))}</h1><p class="campo numero" id="campo">${v.documento ? cpf(v.documento) : html`<span>000.000.000-00</span>`}</p>${tecladoNumeros()}<div class="acoes"><button type="button" class="segundo" data-acao="pagamento">${t('Voltar')}</button><button type="button" class="principal" data-acao="documento-ok">${t('Continuar')}</button></div></section>`,
-  pagamento: () => html`<section class="centro"><h1>${realce(t('Como você quer pagar?'))}</h1><p class="valor">${preco(aPagar())}</p>${v.cupom ? html`<p class="texto">${t('Cupom {x}: menos {v}', { x: v.cupom.codigo, v: reais(v.cupom.desconto) })}</p>` : ''}${est.loja.espera ? html`<p class="texto">${t('Fica pronto em cerca de {n} min', { n: est.loja.espera })}</p>` : ''}<div class="duas">${temPix() && aPagar() > 0 ? html`<button type="button" class="grande" data-acao="pagar" data-v="pix">${icone('pix')}<b>Pix</b><small>${t('Pague pelo celular, agora')}</small></button>` : ''}${temCaixa() ? html`<button type="button" class="grande" data-acao="pagar" data-v="caixa">${icone('caixa')}<b>${t('No caixa')}</b><small>${t('Leve a senha até o caixa')}</small></button>` : ''}</div><div class="acoes">${v.cupom ? html`<button type="button" class="segundo" data-acao="tirar-cupom">${t('Tirar cupom')}</button>` : est.loja.cupons && conectado ? html`<button type="button" class="segundo" data-acao="cupom">${t('Tenho um cupom')}</button>` : ''}<button type="button" class="segundo" data-acao="cardapio">${t('Voltar ao pedido')}</button></div></section>`,
+  pagamento: () => html`<section class="centro"><h1>${realce(aPagar() > 0 ? t('Como você quer pagar?') : t('Você não paga nada'))}</h1><p class="valor">${preco(aPagar())}</p>${v.cupom ? html`<p class="texto">${t('Cupom {x}: menos {v}', { x: v.cupom.codigo, v: reais(v.cupom.desconto) })}</p>` : ''}${est.loja.espera ? html`<p class="texto">${t('Fica pronto em cerca de {n} min', { n: est.loja.espera })}</p>` : ''}<div class="duas">${temPix() && aPagar() > 0 ? html`<button type="button" class="grande" data-acao="pagar" data-v="pix">${icone('pix')}<b>Pix</b><small>${t('Pague pelo celular, agora')}</small></button>` : ''}${aPagar() <= 0 ? html`<button type="button" class="principal" data-acao="pagar" data-v="caixa">${t('Concluir pedido')}</button>` : temCaixa() ? html`<button type="button" class="grande" data-acao="pagar" data-v="caixa">${icone('caixa')}<b>${t('No caixa')}</b><small>${t('Leve a senha até o caixa')}</small></button>` : ''}</div><div class="acoes">${v.cupom ? html`<button type="button" class="segundo" data-acao="tirar-cupom">${t('Tirar cupom')}</button>` : est.loja.cupons && conectado ? html`<button type="button" class="segundo" data-acao="cupom">${t('Tenho um cupom')}</button>` : ''}<button type="button" class="segundo" data-acao="cardapio">${t('Voltar ao pedido')}</button></div></section>`,
   enviando: () => html`<section class="centro"><h1>${realce(v.pagamento === 'pix' ? t('Gerando o Pix…') : t('Enviando seu pedido…'))}</h1><div class="espera" aria-hidden="true"></div></section>`,
   pix: () => html`<section class="pix"><h1>${realce(t('Aponte a câmera do app do seu banco'))}</h1><div class="qr">${bruto(v.pedido.pix.qr)}</div><div class="pix-lado"><p class="valor">${preco(v.pedido.total)}</p><p id="pix-tempo" class="tempo"></p><p id="pix-rede" class="alerta" hidden>${t('Sem conexão agora. Se você já pagou, espere: a confirmação aparece aqui.')}</p><button type="button" class="segundo" data-acao="desistir">${t('Cancelar o Pix')}</button></div></section>`,
   duvida: () => html`<section class="centro"><h1>${realce(t('Não consegui confirmar seu Pix'))}</h1><p class="texto">${t('Se você pagou, vá ao caixa e mostre esta senha com o comprovante.')}</p><p class="senha">${v.pedido.senha}</p><div class="acoes"><button type="button" class="principal" data-acao="recomecar">${t('Terminar')}</button></div></section>`,
-  fim: () => html`<section class="fim noite"><h1>${realce(v.pedido.pago ? t('Pago! Seu pedido já foi.') : t('Agora é só pagar no caixa'))}</h1><p class="rotulo">${t('Sua senha')}${v.pedido.nome ? html`, ${v.pedido.nome}` : ''}</p><p class="senha">${v.pedido.senha}</p>${v.pedido.pago ? '' : html`<p class="valor">${preco(v.pedido.total)}</p>`}<p class="texto">${est.aparelho.imprime ? t('Pegue o cupom impresso.') : t('Guarde este número ou tire uma foto.')}${est.loja.espera && conectado ? html`<br><b>${t('Fica pronto em cerca de {n} min', { n: est.loja.espera })}</b>` : ''}</p><button type="button" class="principal" data-acao="recomecar">${t('Terminar')}</button></section>`,
+  fim: () => html`<section class="fim noite"><h1>${realce(v.pedido.pago ? v.pedido.total ? t('Pago! Seu pedido já foi.') : t('Pronto! Seu pedido já foi.') : t('Agora é só pagar no caixa'))}</h1><p class="rotulo">${t('Sua senha')}${v.pedido.nome ? html`, ${v.pedido.nome}` : ''}</p><p class="senha">${v.pedido.senha}</p>${v.pedido.pago ? '' : html`<p class="valor">${preco(v.pedido.total)}</p>`}<p class="texto">${est.aparelho.imprime ? t('Pegue o cupom impresso.') : t('Guarde este número ou tire uma foto.')}${est.loja.espera && conectado ? html`<br><b>${t('Fica pronto em cerca de {n} min', { n: est.loja.espera })}</b>` : ''}</p><button type="button" class="principal" data-acao="recomecar">${t('Terminar')}</button></section>`,
 };
 
 // ── Cardápio ──
@@ -111,7 +115,7 @@ function achados() {
   const ps = procurar(est.produtos, est.categorias, v.busca);
   return ps.length ? html`<ul class="grade">${ps.map(cartao)}</ul>` : html`<p class="vazio">${t('Não achei “{x}”.', { x: v.busca.trim() })}</p>`;
 }
-const linha = (i, n) => { const p = produto(i.produtoId); return html`<li><div class="linha-nome"><b>${p.nome}</b>${nomesOpcoes(i).map((o) => html`<small>${o}</small>`)}${i.obs ? html`<small class="obs">“${i.obs}”</small>` : ''}</div><span class="linha-preco">${reais(precoItem(i) * i.quantidade)}</span><div class="passo">${est.loja.observacoes && est.loja.modo === 'comida' ? html`<button type="button" class="anotar" data-acao="obs" data-v="${n}">${t('Observação')}</button>` : ''}<button type="button" data-acao="menos" data-v="${n}" aria-label="${i.quantidade === 1 ? t('Tirar') : t('Menos um')}: ${p.nome}">${i.quantidade === 1 ? '×' : '−'}</button><span aria-label="${t('Quantidade')}">${i.quantidade}</span><button type="button" data-acao="mais-um" data-v="${n}" aria-label="${t('Mais um')}: ${p.nome}">+</button></div></li>`; };
+const linha = (i) => { const n = i.n, p = produto(i.produtoId); return html`<li><div class="linha-nome"><b>${p.nome}</b>${nomesOpcoes(i).map((o) => html`<small>${o}</small>`)}${i.obs ? html`<small class="obs">“${i.obs}”</small>` : ''}</div><span class="linha-preco">${reais(precoItem(i) * i.quantidade)}</span><div class="passo">${est.loja.observacoes && est.loja.modo === 'comida' ? html`<button type="button" class="anotar" data-acao="obs" data-v="${n}">${t('Observação')}</button>` : ''}<button type="button" data-acao="menos" data-v="${n}" aria-label="${i.quantidade === 1 ? t('Tirar') : t('Menos um')}: ${p.nome}">${i.quantidade === 1 ? '×' : '−'}</button><span aria-label="${t('Quantidade')}">${i.quantidade}</span><button type="button" data-acao="mais-um" data-v="${n}" aria-label="${t('Mais um')}: ${p.nome}">+</button></div></li>`; };
 const sacola = () => html`<div class="tira"><h2>${t('Seu pedido')}</h2>${v.itens.length ? html`<ul>${v.itens.map(linha)}</ul><p class="soma"><span>${t('Total')}</span>${preco(total())}</p>` : html`<p class="vazio">${t('Toque nos produtos para colocar aqui.')}</p>`}</div><button type="button" class="principal" data-acao="fechar-pedido" ${bruto(v.itens.length ? '' : 'disabled')}>${t('Pagar')}</button>`;
 const rodape = () => (v.itens.length ? html`<button type="button" class="principal ver" data-acao="ver-sacola"><span>${quantos()} ${quantos() === 1 ? t('item') : t('itens')}</span><b>${t('Ver pedido')}</b>${preco(total())}</button>` : '');
 function mudouSacola() {
@@ -130,12 +134,12 @@ const centrarCategoria = () => $('.categorias [aria-current=true]')?.scrollIntoV
 const naSacola = (id) => v.itens.filter((i) => i.produtoId === id).reduce((s, i) => s + i.quantidade, 0);
 /** Avisa na hora, e não só na de pagar, quando pedem mais do que resta. */
 function cabe(id, mais) { const p = produto(id); if (p.estoque === undefined || naSacola(id) + mais <= p.estoque) return true; avisar(t('Só restam {n} de {x}.', { n: p.estoque, x: p.nome })); return false; }
-function por(produtoId, opcoes, quantidade, indice = null) {
+function por(produtoId, opcoes, quantidade) {
   if (!cabe(produtoId, quantidade)) return false;
   if (!v.itens.length) contar('colocou');
   const chave = (i) => i.produtoId + '|' + [...i.opcoes].sort().join() + '|' + (i.obs ?? '');
-  const novo = { produtoId, opcoes, quantidade };
-  const igual = v.itens.find((i, n) => n !== indice && chave(i) === chave(novo));
+  const novo = { n: ++serie, produtoId, opcoes, quantidade };
+  const igual = v.itens.find((i) => chave(i) === chave(novo));
   if (igual) igual.quantidade = Math.min(99, igual.quantidade + quantidade); else if (v.itens.length >= 60) { avisar(t('A sacola está cheia. Finalize este pedido e faça outro.')); return false; } else v.itens.push(novo);
   if (v.sugeridos?.includes(produtoId) && !v.aceitou) { v.aceitou = true; contar('sugestao_aceita'); }
   mudouSacola(); return true;
@@ -158,15 +162,17 @@ function redesenharProduto(foco) { const y = $('.escolha').scrollTop; pintar(fol
 const cpf = (d) => (d.length > 11 ? d : d.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2'));
 function seguir() {
   if (est.loja.sugerir && !v.sugeridos) { v.sugeridos = sugerir(est, v.itens, total()); if (v.sugeridos.length) { contar('sugestao_vista'); return ir('sugestoes'); } }
-  if (est.loja.nomeCliente !== 'nao' && !v.nomeVisto) return ir('nome'); if (!(temPix() && total() > 0) && temCaixa() && !(est.loja.cupons && conectado)) return pagar('caixa'); ir('pagamento'); }
+  if (est.loja.nomeCliente !== 'nao' && !v.nomeVisto) return ir('nome'); // Mudou o preço desde a última vez que a pessoa viu: ela confere na tela de pagar, sem ir direto.
+  if (!(temPix() && total() > 0) && temCaixa() && !(est.loja.cupons && conectado) && !v.precoMudou) return pagar('caixa'); ir('pagamento'); }
 const corpoPedido = () => ({
   itens: v.itens.map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade, opcoes: i.opcoes, ...(i.obs ? { obs: i.obs } : {}), visto: `${i.quantidade}x ${produto(i.produtoId).nome}${nomesOpcoes(i).length ? ` (${nomesOpcoes(i).join(', ')})` : ''}`.slice(0, 400) })),
   consumo: v.consumo, nome: v.nome.trim() || null, documento: v.pagamento === 'pix' ? v.documento || null : null, pagamento: v.pagamento, totalVisto: aPagar(), ...(v.cupom ? { cupom: v.cupom.codigo } : {}), numero: proximoNumero(est),
 });
 async function pagar(meio) {
   if (v.ocupado) return;
-  v.pagamento = meio;
+  v.pagamento = meio; v.fimPix = v.incerto = undefined;
   if (meio === 'pix' && est.loja.pedeDocumento && !v.documento) return ir('documento');
+  if (v.precoMudou) return ir('pagamento');
   v.ocupado = true; const desta = v;
   v.id ??= uuid(); const corpo = corpoPedido();
   if (meio === 'caixa' && !conectado) { v.ocupado = false; return semInternet(corpo); }
@@ -196,13 +202,13 @@ function semInternet(corpo) {
   const numero = proximoNumero(est); const agora = Date.now();
   if (!porNaFila({ id: v.id, corpo: { ...corpo, numero, semInternet: true, criadoEm: agora } })) { v.id = null; ir('cardapio'); return avisar(t('Não consegui guardar o pedido. Peça direto no caixa.'), 9000); }
   usarNumero(est, numero);
-  chegou({ id: v.id, numero, senha: est.aparelho.letra + String(numero).padStart(3, '0'), estado: 'confirmado', consumo: corpo.consumo, nome: corpo.nome, total: corpo.totalVisto, desconto: v.cupom?.desconto ?? 0, cupom: v.cupom?.codigo ?? null, pagamento: 'caixa', pago: false, criadoEm: agora, pix: null,
+  chegou({ id: v.id, numero, senha: est.aparelho.letra + String(numero).padStart(3, '0'), estado: 'confirmado', consumo: corpo.consumo, nome: corpo.nome, total: corpo.totalVisto, desconto: v.cupom?.desconto ?? 0, cupom: v.cupom?.codigo ?? null, pagamento: 'caixa', pago: !corpo.totalVisto, criadoEm: agora, pix: null,
     itens: v.itens.map((i) => ({ nome: produto(i.produtoId).nome, quantidade: i.quantidade, total: precoItem(i) * i.quantidade, obs: i.obs, economia: ((produto(i.produtoId).precoCheio ?? produto(i.produtoId).preco) - produto(i.produtoId).preco) * i.quantidade, codigo: produto(i.produtoId).codigo, opcoes: produto(i.produtoId).adicionais.flatMap((g) => g.opcoes).filter((o) => i.opcoes.includes(o.id)) })) });
 }
 function chegou(p) {
   const antes = v.pedido?.estado; v.pedido = p;
   if (p.estado === 'confirmado' || p.estado === 'concluido') { contar('terminou'); ir('fim'); if (est.aparelho.imprime) setTimeout(() => imprimir(p, est.loja), 300); return; }
-  if (p.estado === 'cancelado') { v.id = null; v.pedido = null; ir('pagamento'); if (antes) avisar(v.desistiu ? t('Pix cancelado. Escolha outra forma ou tente de novo.') : t('O tempo do Pix acabou. Tente de novo ou pague no caixa.'), 7000); v.desistiu = false; return; }
+  if (p.estado === 'cancelado') { v.id = null; v.pedido = null; v.fimPix = v.incerto = undefined; ir('pagamento'); if (antes) avisar(v.desistiu ? t('Pix cancelado. Escolha outra forma ou tente de novo.') : t('O tempo do Pix acabou. Tente de novo ou pague no caixa.'), 7000); v.desistiu = false; return; }
   if (p.estado === 'cancelando' || !p.pix) { if (tela !== 'enviando') ir('enviando'); v.incerto ??= Date.now() + 25_000; return; }
   // O relógio do aparelho pode estar errado: conta a partir do que o servidor diz que falta.
   v.fimPix ??= Date.now() + (p.pix.expira - p.pix.agora);
@@ -230,7 +236,7 @@ setInterval(() => {
 setInterval(consultar, 2500);
 
 // ── Servidor, fila e internet ──
-function rede(ok) { if (conectado === ok) return; conectado = ok; if (!['pix', 'enviando', 'fim', 'nome', 'documento', 'busca', 'obs', 'cupom'].includes(tela) && est) { const y = $('#vitrine')?.scrollTop ?? 0; desenhar(); if ($('#vitrine')) $('#vitrine').scrollTop = y; } else if (est) pintar(topo, barraTopo()); if (ok) void esvaziarFila(); }
+function rede(ok) { if (conectado === ok) return; conectado = ok; conferirHora(); if (!['pix', 'enviando', 'fim', 'nome', 'documento', 'busca', 'obs', 'cupom'].includes(tela) && est) { const y = $('#vitrine')?.scrollTop ?? 0; desenhar(); if ($('#vitrine')) $('#vitrine').scrollTop = y; } else if (est) pintar(topo, barraTopo()); if (ok) void esvaziarFila(); }
 let esvaziando = false;
 async function esvaziarFila() {
   if (esvaziando) return; esvaziando = true;
@@ -244,30 +250,51 @@ async function esvaziarFila() {
     }
   } finally { esvaziando = false; }
 }
+/** Sem internet ninguém avisa que abriu ou fechou: o aparelho confere o horário que ele guardou. */
+function conferirHora() {
+  if (!est || conectado) return; const antes = est.loja.aberto;
+  est.loja.aberto = est.loja.abertoPdv !== false && dentro(est.loja.horarios, est.fuso, Date.now());
+  if (tela === 'inicio' && antes !== est.loja.aberto) desenhar();
+}
+/** Devolve se a sacola mudou (saiu item ou preço). */
 function aplicar(e) {
+  const comprando = !['inicio', 'enviando', 'pix', 'fim', 'duvida'].includes(tela); const antes = est && new Map(v.itens.map((i) => [i, precoItem(i)]));
   est = e; aplicarCor(e.loja.cor); document.title = e.loja.nome;
   // O que saiu do cardápio não pode ficar na sacola de quem está comprando.
   const fora = v.itens.filter((i) => { const p = produto(i.produtoId); return !p?.disponivel || i.opcoes.some((o) => !p.adicionais.some((g) => g.opcoes.some((x) => x.id === o))); });
-  if (fora.length) { v.itens = v.itens.filter((i) => !fora.includes(i)); v.cupom = null; avisar(t('Um item da sacola acabou ou mudou. Confira o pedido.'), 7000); }
-  if (escolha && folha.open && folha.dataset.tipo === 'produto') { folha.close(); }
+  if (fora.length) v.itens = v.itens.filter((i) => !fora.includes(i));
+  const preco = v.itens.some((i) => antes?.has(i) && antes.get(i) !== precoItem(i));
+  if (fora.length || preco) { v.cupom = null; v.precoMudou = tela !== 'pagamento'; if (comprando) avisar(t(fora.length ? 'Um item da sacola acabou ou mudou. Confira o pedido.' : 'Um preço mudou agora há pouco. Confira a sacola de novo.'), 7000); }
+  if (escolha && folha.open && folha.dataset.tipo === 'produto') {
+    const p = produto(escolha.p.id); const oQueVe = (x) => JSON.stringify([x.nome, x.preco, x.adicionais]);
+    if (p?.disponivel && oQueVe(p) === oQueVe(escolha.p)) escolha.p = p; else { folha.close(); avisar(t('Este produto mudou agora há pouco. Escolha de novo.'), 7000); }
+  }
   v.categoria = categorias().some((c) => c.id === v.categoria) ? v.categoria : categorias()[0]?.id ?? null;
+  return comprando && (fora.length > 0 || preco);
+}
+function sacolaMudou() {
+  // A observação era de um item que saiu, ou não sobrou nada para pagar: volta ao cardápio.
+  if ((tela === 'obs' && !deLinha(v.obsDe)) || (!v.itens.length && ['sugestoes', 'nome', 'documento', 'pagamento', 'cupom'].includes(tela))) { const m = recado.textContent; ir('cardapio'); avisar(m, 7000); } else if (tela === 'cupom') ir('pagamento'); else if (tela === 'pagamento') desenhar(); else mudouSacola();
 }
 let carregando = null;
 /** `quieto`: não troca de tela (quem chamou decide). */
 function carregar(quieto = false) { carregando ??= buscar(quieto).finally(() => { carregando = null; }); return carregando; }
 async function buscar(quieto) {
+  let mudou = false;
   try {
     const e = await api('GET', '/api/totem/estado');
     if (versao && versao !== e.versao) estadoNovo = true;
     versao ??= e.versao;
-    aplicar(e); rede(true); void guardarEstado(e); void esvaziarFila(); void mandar(); ouvir();
+    mudou = aplicar(e); rede(true); void guardarEstado(e); void esvaziarFila(); void mandar(); ouvir();
   } catch (e) {
     if (e.status === 401) { fonte?.close(); fonte = null; est = null; await esquecer(); void vincular(); return; }
     rede(false);
     if (!est) { const g = await estadoGuardado(); if (g) aplicar(g); else { v.erro = 'Sem conexão com o servidor. Tentando de novo…'; ir('carregando'); setTimeout(carregar, 4000); return; } }
+    conferirHora();
   }
   if (tela === 'carregando' || tela === 'vincular') ir('inicio');
-  else if (tela === 'inicio') { if (estadoNovo) location.reload(); else desenhar(); } else if (tela === 'cardapio' && !quieto) { desenhar(); if (folha.open && folha.dataset.tipo === 'sacola') mudouSacola(); }
+  else if (tela === 'inicio') { if (estadoNovo) location.reload(); else desenhar(); } else if (tela === 'cardapio' && !quieto) { refazer(); if (folha.open && folha.dataset.tipo === 'sacola') pintar(folha, folhaSacola()); }
+  if (mudou) sacolaMudou();
 }
 let fonte = null;
 function ouvir() {
@@ -301,6 +328,8 @@ async function vincular() {
 let tOcioso, tContagem;
 function mexeu() {
   clearTimeout(tOcioso);
+  // Alguém trocou o idioma ou ligou o contraste e foi embora: a próxima pessoa encontra o totem como ele é.
+  if (tela === 'inicio' && (idioma !== 'pt' || ouvindo || document.body.matches('.contraste, .alcance'))) tOcioso = setTimeout(recomecar, 30_000);
   if (['carregando', 'vincular', 'inicio', 'enviando', 'pix'].includes(tela) || !est) return;
   tOcioso = setTimeout(perguntar, (tela === 'fim' ? 20 : tela === 'duvida' ? 60 : est.loja.ociosidadeS) * 1000);
 }
@@ -365,7 +394,7 @@ const ACOES = {
   comecar() { if (!est.loja.aberto) return avisar(t('A loja está fechada agora.')); telaCheia(); contar('comecou'); v = { ...zerado(), categoria: categorias()[0]?.id ?? null }; ir(est.loja.modo === 'comida' && est.loja.perguntarConsumo ? 'consumo' : 'cardapio'); },
   consumo(x) { v.consumo = x; ir('cardapio'); }, cardapio() { ir('cardapio'); }, buscar() { v.busca = ''; ir('busca'); }, recomecar, continuo() { pararPergunta(); mexeu(); },
   categoria(x) { v.categoria = x; v.limite = 90; desenhar(); }, mais() { v.limite += 90; mudouSacola(); }, produto(x) { abrirProduto(produto(x)); },
-  menos(n) { const i = v.itens[n]; if (--i.quantidade < 1) v.itens.splice(n, 1); mudouSacola(); }, 'mais-um'(n) { if (!cabe(v.itens[n].produtoId, 1)) return; v.itens[n].quantidade = Math.min(99, v.itens[n].quantidade + 1); mudouSacola(); },
+  menos(n) { const i = deLinha(n); if (!i) return; if (--i.quantidade < 1) v.itens = v.itens.filter((x) => x !== i); mudouSacola(); }, 'mais-um'(n) { const i = deLinha(n); if (!i || !cabe(i.produtoId, 1)) return; i.quantidade = Math.min(99, i.quantidade + 1); mudouSacola(); },
   'ver-sacola'() { folha.dataset.tipo = 'sacola'; pintar(folha, folhaSacola()); folha.showModal(); }, 'fechar-folha'() { folha.close(); },
   opcao(id, b) {
     const g = escolha.p.adicionais.find((x) => x.id === b.dataset.g);
@@ -375,7 +404,7 @@ const ACOES = {
   qtd(d) { escolha.quantidade = Math.min(99, Math.max(1, escolha.quantidade + Number(d))); redesenharProduto(`[data-acao=qtd][data-v="${d}"]`); },
   colocar() { const f = escolha.p.adicionais.find((g) => doGrupo(g) < g.min); if (f) { $(`[data-grupo="${CSS.escape(f.id)}"]`, folha).scrollIntoView({ block: 'center', behavior: 'smooth' }); return; } const { p, opcoes, quantidade } = escolha; if (por(p.id, [...opcoes], quantidade)) { folha.close(); avisar(t('{x} na sacola', { x: p.nome }), 1800); } },
   'fechar-pedido'() { if (!v.itens.length) return; if (!v.foiPagar) { v.foiPagar = true; contar('foi_pagar'); } seguir(); }, 'sugestoes-ok'() { seguir(); },
-  obs(n) { v.obsDe = Number(n); v.obs = v.itens[n].obs ?? ''; ir('obs'); }, 'obs-ok'() { const i = v.itens[v.obsDe]; const o = v.obs.trim(); if (i) { if (o) i.obs = o; else delete i.obs; } ir('cardapio'); },
+  obs(n) { const i = deLinha(n); if (!i) return; v.obsDe = i.n; v.obs = i.obs ?? ''; ir('obs'); }, 'obs-ok'() { const i = deLinha(v.obsDe); const o = v.obs.trim(); if (i) { if (o) i.obs = o; else delete i.obs; } ir('cardapio'); },
   cupom() { v.cupomTexto = ''; ir('cupom'); }, 'cupom-ok'() { void usarCupom(); }, 'tirar-cupom'() { v.cupom = null; ir('pagamento'); },
   idioma(x) { falar(x); desenhar(); if (ouvindo) lerTela(); }, ouvir() { ouvindo = !ouvindo; if (ouvindo) { contar('ajuda_usada'); lerTela(); } else calar(); marcarAjudas(); },
   tecla, 'nome-ok'() { if (!v.nome.trim() && est.loja.nomeCliente === 'obrigatorio') return avisar(t('Digite seu nome para a gente chamar você.')); v.nomeVisto = true; seguir(); v.nomeVisto = false; },
@@ -391,6 +420,7 @@ document.addEventListener('click', (e) => {
   if (e.detail) b.blur();
   if (ouvindo && !['tecla', 'ouvir'].includes(b.dataset.acao)) dizer(b.getAttribute('aria-label') ?? falado(b), lingua()); else if (ouvindo && b.dataset.acao === 'tecla') dizer(b.textContent, lingua());
   ACOES[b.dataset.acao](b.dataset.v, b);
+  if (!ocioso.open) mexeu();
 });
 folha.addEventListener('click', (e) => { if (e.target === folha) folha.close(); });
 ocioso.addEventListener('cancel', (e) => { e.preventDefault(); ACOES.continuo(); });
