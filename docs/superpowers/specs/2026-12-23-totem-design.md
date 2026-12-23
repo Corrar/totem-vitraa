@@ -15,7 +15,7 @@ projeto de integração. Produto separado do Modufy, para vender também a quem 
 - Quem usa cadeira de rodas ou enxerga pouco compra sozinho.
 
 ## Fora
-Cartão/TEF, nota fiscal, estoque, painel de chamada de senha, câmera como leitor.
+Cartão/TEF, nota fiscal, câmera como leitor, assistente de IA pago.
 
 ## Caminhos considerados
 1. **App web em tela cheia + servidor próprio (escolhido)**: um só programa para Android, iPad, Windows e
@@ -33,6 +33,15 @@ Cartão/TEF, nota fiscal, estoque, painel de chamada de senha, câmera como leit
 - Segredos cifrados no banco e nunca devolvidos à tela.
 - O endereço do PDV é digitado pelo lojista: rede interna só com `PERMITIR_REDE_LOCAL=1`.
 - Tela parada pergunta "ainda está aí?" e volta ao início apagando nome e CPF.
+
+## Camada esperta (pedida depois, em 23/12/2026)
+Tudo calculado no próprio servidor, sem serviço pago nem dado de cliente saindo da loja.
+- **Sugestão**: produtos comprados juntos ao menos 3 vezes, com chance de 10% e acima do acaso; sem isso,
+  destaques e mais vendidos da hora. Aparece uma vez, antes de pagar, e "não, obrigado" é um toque.
+- **Promoção**: a de maior desconto vale, elas não somam. Com Modufy ficam desligadas: o preço é dele.
+- **Estoque**: baixa na mesma gravação do pedido e volta no cancelamento.
+- **Senhas na TV**: aparelho de outro tipo, vinculado do mesmo jeito, que só lê senha e primeiro nome.
+- **Contagem de uso**: só números por dia, nada que ligue a uma pessoa.
 
 ## Visual
 Cartaz de preço de feira: papel claro, tinta escura, a cor da loja em blocos chapados, algarismos altos e
