@@ -29,7 +29,7 @@ export function realce(frase) {
   return corte > 0 ? html`${s.slice(0, corte)}<em>${s.slice(corte)}</em>` : html`${s}`;
 }
 
-const NOITE = '#0a0f1a', PAPEL = '#fafaf7';
+const NOITE = '#0a0a0a', PAPEL = '#ffffff';
 const luz = (cor) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(cor.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 export const contraste = (a, b) => { const [x, y] = [luz(a), luz(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
 /** Matiz da loja com outra claridade (0 a 1). */
@@ -43,7 +43,7 @@ function comLuz(cor, l, vivo = 1) {
 export function paleta(cor) {
   const claridade = (() => { const c = [1, 3, 5].map((i) => parseInt(cor.slice(i, i + 2), 16) / 255); return (Math.max(...c) + Math.min(...c)) / 2; })();
   let texto = cor, l = claridade; while (Math.min(contraste(texto, PAPEL), contraste(texto, comLuz(cor, 0.93))) < 4.5 && l > 0) { l = Math.max(0, l - 0.01); texto = comLuz(cor, l); }
-  let brilho = cor; l = Math.max(claridade, 0.58); do { brilho = comLuz(cor, l, 0.9); l += 0.01; } while (contraste(brilho, NOITE) < 8 && l < 1);
+  let brilho = cor; l = Math.max(claridade, 0.55); while (contraste(brilho, NOITE) < 6.8 && l < 1) { brilho = comLuz(cor, l, 0.95); l += 0.01; }
   // Branco enquanto der para ler em letra grande (3:1), que é onde a cor da loja vira fundo.
   return { cor, sobre: contraste('#ffffff', cor) >= 3 ? '#ffffff' : NOITE, texto, brilho, suave: comLuz(cor, 0.93) };
 }
