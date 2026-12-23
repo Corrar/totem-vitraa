@@ -20,6 +20,7 @@ button { cursor: pointer; }
 .cupom h2 { font-size: 20pt; } .cupom .rotulo { margin-top: 3mm; font-weight: 700; letter-spacing: .2em; font-size: 9pt; } .cupom .senha { font-size: 58pt; line-height: .95; } .cupom .cliente { font-size: 15pt; font-weight: 700; }
 .cupom .situacao { border: 2px solid #000; font-weight: 800; margin: 2mm 0; padding: 1mm; }
 .cupom ul li { display: grid; grid-template-columns: 1fr auto; gap: 0 3mm; border-bottom: 1px dashed #000; padding: 1mm 0; } .cupom small { grid-column: 1; font-size: 9pt; padding-left: 4mm; }
+.cupom .desconto { display: flex; justify-content: space-between; padding-top: 1mm; }
 .cupom .total { display: flex; justify-content: space-between; font-size: 15pt; font-weight: 800; padding: 2mm 0; }
 .cupom h3 { font-size: 13pt; border-top: 2px solid #000; padding-top: 2mm; } .cupom ol li { padding: 2mm 0; break-inside: avoid; } .cupom ol .barras { margin-top: 2mm; } .cupom .numero { display: block; text-align: center; letter-spacing: .12em; font-size: 9pt; }
 .cupom em { font-style: normal; font-size: 9pt; } .cupom .aviso { font-size: 8pt; margin-top: 2mm; }

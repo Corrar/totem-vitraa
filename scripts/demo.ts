@@ -1,6 +1,9 @@
 // Loja de demonstração: `node scripts/demo.ts`. Usa a pasta de dados `dados-demo`.
+import { randomUUID } from 'node:crypto';
 import { criarApp } from '../src/app.ts';
+import { transacao } from '../src/banco.ts';
 import { lerConfig } from '../src/config.ts';
+import { contar } from '../src/inteligencia.ts';
 
 const cfg = lerConfig({ ...process.env, DADOS: process.env.DADOS ?? 'dados-demo', CODIGO_INSTALACAO: 'demo', PORT: process.env.PORT ?? '3500', PERMITIR_REDE_LOCAL: '1' });
 const app = criarApp(cfg);
@@ -26,10 +29,31 @@ if (!app.lojas.db.prepare('SELECT 1 FROM lojas LIMIT 1').get()) {
     ['Bebidas', 'Suco de laranja', 'Feito na hora, 400 ml', 1100, '7890000000079', []], ['Bebidas', 'Guaraná lata', '350 ml', 650, '7890000000086', []], ['Bebidas', 'Água com gás', '500 ml', 450, '7890000000093', []],
     ['Doces', 'Pudim', 'Fatia', 1190, '7890000000109', []], ['Doces', 'Brigadeiro', '', 400, '7890000000116', []],
   ];
-  const cats = new Map<string, string>();
+  const cats = new Map<string, string>(); const ids = new Map<string, { id: string; preco: number }>();
   for (const [c, nome, descricao, preco, codigo, adicionais] of itens) {
     if (!cats.has(c)) cats.set(c, (await chamar('POST', '/api/painel/categorias', { nome: c })).id!);
-    await chamar('POST', '/api/painel/produtos', { nome, descricao, preco, codigo, adicionais, categoriaId: cats.get(c) });
+    ids.set(nome, { id: (await chamar('POST', '/api/painel/produtos', { nome, descricao, preco, codigo, adicionais, categoriaId: cats.get(c), destaque: nome === 'X-Tudo', estoque: nome === 'Pudim' ? 4 : null, etiquetas: nome === 'Mandioca frita' ? ['novo'] : nome === 'Suco de laranja' ? ['vegano'] : [] })).id!, preco });
   }
+  await chamar('POST', '/api/painel/promocoes', { tipo: 'preco', nome: 'Suco da casa', percentual: 20, produtos: [ids.get('Suco de laranja')!.id] });
+  await chamar('POST', '/api/painel/promocoes', { tipo: 'cupom', nome: 'Boas-vindas', codigo: 'PRACA10', percentual: 10 });
+  historico();
+}
+/** Vendas inventadas dos últimos 30 dias, para os números e as sugestões da demonstração terem o que mostrar. */
+function historico() {
+  const db = app.lojas.db; const loja = (db.prepare('SELECT id FROM lojas').get() as { id: string }).id; const ap = 'demo-aparelho'; const agora = Date.now();
+  db.prepare('INSERT INTO aparelhos (id, loja_id, nome, letra, token, criado_em, revogado_em) VALUES (?,?,?,?,?,?,?)').run(ap, loja, 'Histórico', 'Z', randomUUID(), agora, agora);
+  const ps = db.prepare('SELECT id, nome, preco FROM produtos').all() as { id: string; nome: string; preco: number }[]; const de = (n: string) => ps.find((p) => p.nome === n)!;
+  let semente = 7; const sorte = () => (semente = (semente * 16807) % 2147483647) / 2147483647;
+  const lanches = ['X-Salada', 'X-Bacon', 'X-Tudo', 'Misto quente'], bebidas = ['Guaraná lata', 'Suco de laranja', 'Água com gás'];
+  transacao(db, () => {
+    for (let d = 59; d >= 0; d--) for (let n = Math.round(6 + sorte() * 8 + (d % 7 < 2 ? 7 : 0) + (60 - d) / 10); n > 0; n--) {
+      const h = sorte() < 0.55 ? 11.5 + sorte() * 2.5 : 18 + sorte() * 3.5; const meia = new Date(agora - d * 86_400_000); meia.setUTCHours(3, 0, 0, 0); const quando = Math.trunc(meia.getTime() + h * 3_600_000); if (quando > agora) continue;
+      const l = lanches[Math.floor(sorte() * lanches.length)]; const nomes = [l, ...(sorte() < 0.75 ? [bebidas[Math.floor(sorte() ** 1.6 * 3)]] : []), ...(sorte() < (l === 'X-Bacon' ? 0.6 : 0.2) ? ['Batata frita'] : []), ...(sorte() < 0.18 ? ['Brigadeiro'] : [])];
+      const itens = nomes.map(de).map((p) => ({ produtoId: p.id, nome: p.nome, quantidade: 1, precoUnitario: p.preco, total: p.preco, opcoes: [] }));
+      db.prepare(`INSERT INTO pedidos (id, loja_id, aparelho_id, letra, numero, dia, itens, total, pagamento, estado, criado_em, pago_em, pronto_em, envio) VALUES (?,?,?,'Z',?,?,?,?,?,'concluido',?,?,?,'dispensado')`).run(randomUUID(), loja, ap, n, app.pedidos.diaDe(quando), JSON.stringify(itens), itens.reduce((s, i) => s + i.total, 0), sorte() < 0.6 ? 'pix' : 'caixa', quando, quando, quando + 600_000 + Math.trunc(sorte() * 300_000));
+      contar(db, loja, app.pedidos.diaDe(quando), { comecou: 1, colocou: 1, foi_pagar: 1, terminou: 1, ...(sorte() < 0.3 ? { sugestao_vista: 1, sugestao_aceita: 1 } : { sugestao_vista: 1 }) }, sorte() < 0.05 ? ['pizza'] : []);
+      if (sorte() < 0.25) contar(db, loja, app.pedidos.diaDe(quando), { comecou: 1 }, []);
+    }
+  });
 }
 console.log(`Totem:  ${base}/totem/\nPainel: ${base}/painel/\nEntre com ${conta.email} e a senha ${conta.senha}`);

@@ -40,13 +40,16 @@ export function codigos(p, repetir) {
 /** `p`: pedido como a API devolve (totem ou painel). */
 export function cupom(p, loja) {
   const pagar = !p.pago;
+  // O PDV vai somar pelo preço dele: quem está no caixa precisa saber quanto tirar para bater com o que o cliente viu.
+  const tirar = (p.desconto ?? 0) + p.itens.reduce((s, i) => s + (i.economia ?? 0), 0);
   return html`<article class="cupom">
     <header><h2>${loja.nome}</h2><p>${new Date(p.criadoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}${p.consumo ? ` · ${p.consumo === 'aqui' ? 'COMER AQUI' : 'PARA LEVAR'}` : ''}</p></header>
     <p class="rotulo">SENHA</p><p class="senha">${p.senha}</p>${p.nome ? html`<p class="cliente">${p.nome}</p>` : ''}
     <p class="situacao">${pagar ? 'PAGAR NO CAIXA' : 'PAGO COM PIX'}</p>
-    <ul>${p.itens.map((i) => html`<li><span>${i.quantidade}× ${i.nome}</span><span>${reais(i.total)}</span>${i.opcoes.map((o) => html`<small>${o.nome}</small>`)}</li>`)}</ul>
+    <ul>${p.itens.map((i) => html`<li><span>${i.quantidade}× ${i.nome}</span><span>${reais(i.total)}</span>${i.opcoes.map((o) => html`<small>${o.nome}</small>`)}${i.obs ? html`<small><b>Obs.: ${i.obs}</b></small>` : ''}</li>`)}</ul>
+    ${p.desconto ? html`<p class="desconto"><span>Cupom ${p.cupom}</span><span>− ${reais(p.desconto)}</span></p>` : ''}
     <p class="total"><span>TOTAL</span><span>${reais(p.total)}</span></p>
-    ${loja.codigosNoCupom ? html`<h3>Para o caixa</h3><ol>${codigos(p, loja.repetirCodigo)}</ol>` : ''}
+    ${loja.codigosNoCupom ? html`<h3>Para o caixa</h3>${tirar ? html`<p class="situacao">DAR DESCONTO DE ${reais(tirar)}</p>` : ''}<ol>${codigos(p, loja.repetirCodigo)}</ol>` : ''}
     ${loja.rodape ? html`<footer>${loja.rodape}</footer>` : ''}<p class="aviso">Não é documento fiscal</p></article>`;
 }
 export function imprimir(p, loja) {

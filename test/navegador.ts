@@ -1,0 +1,22 @@
+import { existsSync } from 'node:fs';
+import { type Browser, type BrowserContext, chromium, type Page } from 'playwright-core';
+import { type Ambiente, type Cliente, subir } from './ajuda.ts';
+
+// Navegador: o do CHROMIUM, o do ambiente ou o que o Playwright achar.
+const executablePath = process.env.CHROMIUM ?? (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
+export let nav: Browser; export let a: Ambiente;
+export const ligar = async () => { nav = await chromium.launch({ executablePath }); a = await subir(); };
+export const desligar = async () => { await nav.close(); await a.fim(); };
+
+export type Tela = { ctx: BrowserContext; p: Page; erros: string[] };
+export async function abrir(opcoes: Parameters<Browser['newContext']>[0] = {}): Promise<Tela> {
+  const ctx = await nav.newContext({ viewport: { width: 1080, height: 1920 }, hasTouch: true, ...opcoes }); const p = await ctx.newPage(); p.setDefaultTimeout(8_000);
+  const erros: string[] = []; p.on('pageerror', (e) => erros.push(e.message)); p.on('console', (m) => { if (/Content Security Policy|Uncaught/.test(m.text())) erros.push(m.text()); });
+  return { ctx, p, erros };
+}
+export async function totem(quem: Cliente, base = a.base, opcoes = {}, imprime = false) {
+  const t = await abrir(opcoes); await t.p.addInitScript('window.impressoes = []; window.print = () => window.impressoes.push(document.getElementById("impressao").innerHTML);');
+  await t.p.goto(`${base}/totem/`); const codigo = (await t.p.locator('.codigo').textContent())!.replace(/\D/g, '');
+  await quem.ok('POST', '/api/painel/aparelhos', { codigo, nome: 'Entrada', imprime }); await t.p.locator('.tocar').waitFor(); return t;
+}
+export const bipar = async (p: Page, codigo: string) => { await p.keyboard.type(codigo, { delay: 2 }); await p.keyboard.press('Enter'); };

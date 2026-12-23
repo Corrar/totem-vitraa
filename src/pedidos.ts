@@ -114,7 +114,12 @@ export class Pedidos {
     const { itens, avisos, total: subtotal } = this.montar(loja, b.itens, semInternet, feito);
     const codigo = opcional(b.cupom, 'Cupom', 20);
     if (codigo && !this.lojas.aceitaPromocao(loja)) throw conflito('CUPOM_INVALIDO', 'Esta loja não aceita cupom no totem.');
-    const cupom = codigo ? promocoes.cupom(this.db, loja.id, this.lojas.cfg.fuso, codigo, subtotal, feito) : null;
+    let cupom: ReturnType<typeof promocoes.cupom> | null = null;
+    try { if (codigo) cupom = promocoes.cupom(this.db, loja.id, this.lojas.cfg.fuso, codigo, subtotal, feito); } catch (e) {
+      // Sem internet o cliente já foi embora com a senha: o pedido entra e a loja decide.
+      if (!semInternet) throw e;
+      avisos.push(`Cupom ${codigo?.toUpperCase()}: ${(e as Error).message}`);
+    }
     const total = subtotal - (cupom?.desconto ?? 0);
     if (total !== totalVisto) {
       if (!semInternet) throw conflito('PRECO_MUDOU', 'Um preço mudou agora há pouco. Confira a sacola de novo.');
@@ -141,7 +146,7 @@ export class Pedidos {
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, a.loja_id, a.id, a.letra, numero, dia, consumo, nome, documento, JSON.stringify(itens), total, pagamento,
         meio ? 'aguardando_pagamento' : 'confirmado', meio ? agora + this.lojas.cfg.pixMinutos * 60_000 : null, +semInternet, JSON.stringify(avisos), feito, cupom?.desconto ?? 0, cupom?.id ?? null, cupom?.codigo ?? null, meio ? 'aguardando' : envia ? 'pendente' : 'dispensado');
       // Daqui para baixo é na mesma transação: dois totens não vendem a última unidade nem o último cupom.
-      if (cupom && !this.db.prepare(`UPDATE promocoes SET usos = usos + 1 WHERE id = ? AND (json_extract(dados, '$.limite') IS NULL OR usos < json_extract(dados, '$.limite'))`).run(cupom.id).changes) throw conflito('CUPOM_INVALIDO', 'Este cupom já foi usado até o limite.');
+      if (cupom && !this.db.prepare(`UPDATE promocoes SET usos = usos + 1 WHERE id = ? AND (json_extract(dados, '$.limite') IS NULL OR usos < json_extract(dados, '$.limite'))`).run(cupom.id).changes && !semInternet) throw conflito('CUPOM_INVALIDO', 'Este cupom já foi usado até o limite.');
       baixou = this.baixar(a.loja_id, itens);
       return true;
     });

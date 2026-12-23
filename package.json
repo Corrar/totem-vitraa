@@ -13,7 +13,7 @@
     "dev": "node --watch src/servidor.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test --test-force-exit test/*.test.ts",
-    "test:telas": "node --test test/*.e2e.ts"
+    "test:telas": "node --test --test-force-exit test/*.e2e.ts"
   },
   "dependencies": {
     "qrcode": "^1.5.4"

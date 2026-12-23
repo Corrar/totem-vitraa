@@ -1,28 +1,11 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
 import { after, before, describe, it as test } from 'node:test';
-import { type Browser, type BrowserContext, chromium, type Page } from 'playwright-core';
 import { readBarcodes } from 'zxing-wasm/reader';
-import { type Ambiente, ate, type Cliente, pdv, subir } from './ajuda.ts';
+import { ate, type Cliente, pdv, subir } from './ajuda.ts';
+import { a, abrir, bipar, desligar, ligar, nav, totem } from './navegador.ts';
 
-// Navegador: o do CHROMIUM, o do ambiente ou o que o Playwright achar.
-const executablePath = process.env.CHROMIUM ?? (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
-let nav: Browser; let a: Ambiente;
-before(async () => { nav = await chromium.launch({ executablePath }); a = await subir(); });
-after(async () => { await nav.close(); await a.fim(); });
+before(ligar); after(desligar);
 
-type Tela = { ctx: BrowserContext; p: Page; erros: string[] };
-async function abrir(opcoes: Parameters<Browser['newContext']>[0] = {}): Promise<Tela> {
-  const ctx = await nav.newContext({ viewport: { width: 1080, height: 1920 }, hasTouch: true, ...opcoes }); const p = await ctx.newPage(); p.setDefaultTimeout(8_000);
-  const erros: string[] = []; p.on('pageerror', (e) => erros.push(e.message)); p.on('console', (m) => { if (/Content Security Policy|Uncaught/.test(m.text())) erros.push(m.text()); });
-  return { ctx, p, erros };
-}
-async function totem(quem: Cliente, base = a.base, opcoes = {}, imprime = false) {
-  const t = await abrir(opcoes); await t.p.addInitScript('window.impressoes = []; window.print = () => window.impressoes.push(document.getElementById("impressao").innerHTML);');
-  await t.p.goto(`${base}/totem/`); const codigo = (await t.p.locator('.codigo').textContent())!.replace(/\D/g, '');
-  await quem.ok('POST', '/api/painel/aparelhos', { codigo, nome: 'Entrada', imprime }); await t.p.locator('.tocar').waitFor(); return t;
-}
-const bipar = async (p: Page, codigo: string) => { await p.keyboard.type(codigo, { delay: 2 }); await p.keyboard.press('Enter'); };
 const pedidos = async (d: Cliente) => (await d.ok('GET', '/api/painel/pedidos')).pedidos as any[];
 
 const XIS = (categoriaId: string) => ({ nome: 'Xis <b>', preco: 2500, categoriaId, codigo: '7891000100103', adicionais: [{ nome: 'Ponto', min: 1, max: 1, opcoes: [{ nome: 'Mal passado', preco: 0 }, { nome: 'Ao ponto', preco: 0 }] }, { nome: 'Extras', min: 0, max: 1, opcoes: [{ nome: 'Bacon', preco: 400, codigo: 'AB-12' }] }] });

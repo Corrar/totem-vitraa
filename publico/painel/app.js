@@ -1,33 +1,13 @@
 import { $, api, aplicarCor, html, pintar, reais } from '/comum/util.js';
 import { codigos, imprimir } from '/comum/cupom.js';
+import { numeros } from '/painel/numeros.js';
+import { promocoes } from '/painel/promocoes.js';
+import { abrir, avisar, campo, confirmar, emCentavos, emReais, fechar, formulario, hora, horarioDito, horarios, janela, lista, marca, quando, quandoSair } from '/painel/pecas.js';
 
-const app = $('#app'), janela = $('#janela'), recado = $('#recado');
+const app = $('#app');
 let loja = null, eventos = null, dados = {}, problemas = 0;
-let tRecado;
-const avisar = (m) => { recado.textContent = m; recado.hidden = false; clearTimeout(tRecado); tRecado = setTimeout(() => { recado.hidden = true; }, 6000); };
 const P = '/api/painel/';
 const lerLoja = async () => { const l = await api('GET', P + 'loja'); return { ...l.config, ...l }; };
-const emReais = (c) => (c / 100).toFixed(2).replace('.', ',');
-const emCentavos = (t) => { const s = String(t).replace(/[R$\s]/g, ''); const n = Number(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s); if (!s || !Number.isFinite(n) || n < 0) throw new Error(`“${t}” não é um preço. Escreva assim: 12,90`); return Math.round(n * 100); };
-const hora = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-const quando = (ms) => (ms ? new Date(ms).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca');
-const campo = (rotulo, nome, valor = '', x = {}) => html`<label>${rotulo}${x.ajuda ? html`<small>${x.ajuda}</small>` : ''}<input name="${nome}" type="${x.tipo ?? 'text'}" value="${valor ?? ''}" placeholder="${x.dica ?? ''}" autocomplete="${x.auto ?? 'off'}" ${x.obrigatorio ? 'required' : ''} ${x.min ? html`min="${x.min}"` : ''} ${x.max ? html`max="${x.max}"` : ''}></label>`;
-const marca = (rotulo, nome, ligado) => html`<label class="marca"><input type="checkbox" name="${nome}" ${ligado ? 'checked' : ''}>${rotulo}</label>`;
-const lista = (rotulo, nome, valor, opcoes, ajuda) => html`<label>${rotulo}${ajuda ? html`<small>${ajuda}</small>` : ''}<select name="${nome}">${opcoes.map(([v, t]) => html`<option value="${v}" ${String(v) === String(valor ?? '') ? 'selected' : ''}>${t}</option>`)}</select></label>`;
-
-/** Liga um formulário: trava o botão, mostra o erro no próprio formulário. */
-function formulario(f, enviar) {
-  f.addEventListener('submit', async (e) => {
-    e.preventDefault(); const b = e.submitter ?? $('button:not([type=button])', f); f.querySelector('.falha')?.remove(); if (b) b.disabled = true;
-    try { await enviar(Object.fromEntries(new FormData(f)), f, b); } catch (erro) { const p = document.createElement('p'); p.className = 'falha'; p.setAttribute('role', 'alert'); p.textContent = erro.message; f.append(p); p.scrollIntoView({ block: 'nearest' }); if (erro.status === 401 && loja) sair(); } finally { if (b) b.disabled = false; }
-  });
-}
-function abrir(m) { pintar(janela, m); if (!janela.open) janela.showModal(); return janela; }
-const fechar = () => janela.open && janela.close();
-/** Pergunta de confirmação; resolve com true ou false. */
-function confirmar(titulo, texto, acao) { return new Promise((ok) => { abrir(html`<h2>${titulo}</h2><p class="nota">${texto}</p><p class="fila"><button class="b p" data-ok>${acao}</button><button class="b" data-fechar>Voltar</button></p>`); $('[data-ok]', janela).onclick = () => { ok(true); fechar(); }; janela.addEventListener('close', () => ok(false), { once: true }); }); }
-janela.addEventListener('click', (e) => { if (e.target.closest('[data-fechar]')) fechar(); });
-
 // ── Entrar ──
 async function comecar() {
   try { loja = await lerLoja(); } catch (e) { if (e.status === 401) return telaEntrada(); pintar(app, html`<p class="carregando falha">${e.message}</p>`); setTimeout(comecar, 4000); return; }
@@ -44,8 +24,10 @@ async function telaEntrada() {
 }
 function sair() { eventos?.close(); eventos = null; loja = null; fechar(); void telaEntrada(); }
 
+quandoSair(() => loja && sair());
+
 // ── Casca ──
-const PAGINAS = { pedidos: ['Pedidos', pedidos], produtos: ['Produtos', produtos], aparelhos: ['Aparelhos', aparelhos], conexao: ['Conexão com o PDV', conexao], pix: ['Pix', pix], loja: ['Loja e aparência', aparencia] };
+const PAGINAS = { pedidos: ['Pedidos', pedidos], numeros: ['Números e dicas', numeros], produtos: ['Produtos', produtos], promocoes: ['Promoções', (c) => promocoes(c, loja, rota)], aparelhos: ['Aparelhos', aparelhos], conexao: ['Conexão com o PDV', conexao], pix: ['Pix', pix], loja: ['Loja e aparência', aparencia] };
 const pagina = () => (location.hash.slice(2).split('?')[0] in PAGINAS ? location.hash.slice(2).split('?')[0] : 'pedidos');
 let vez = 0;
 async function rota() {
@@ -77,11 +59,17 @@ const ESTADO = { aguardando_pagamento: ['', 'Esperando o Pix'], cancelando: ['ne
 const tag = (x) => (x ? html`<span class="tag ${x[0]}">${x[1]}</span> ` : '');
 async function pedidos(c) {
   diaVisto = null; await contar();
-  pintar(c, html`<div class="topo"><h1>Pedidos</h1><div class="fila"><input type="date" aria-label="Dia" value="${dados.pedidos.dia}" max="${dados.pedidos.dia}"><span>${marca('Som', 'som', localStorage.getItem('som') !== '0')}</span><span>${marca('Imprimir pedido novo aqui', 'imprimir', localStorage.getItem('imprimir') === '1')}</span></div></div><div data-lista class="pedidos"></div>`);
+  pintar(c, html`<div class="topo"><h1>Pedidos</h1><div class="fila"><input type="date" aria-label="Dia" value="${dados.pedidos.dia}" max="${dados.pedidos.dia}"><span>${marca('Som', 'som', localStorage.getItem('som') !== '0')}</span><span>${marca('Imprimir pedido novo aqui', 'imprimir', localStorage.getItem('imprimir') === '1')}</span></div></div><div data-alertas class="alertas" role="status"></div><div data-lista class="pedidos"></div>`);
+  void mostrarAlertas($('[data-alertas]', c));
   $('[type=date]', c).onchange = async (e) => { diaVisto = e.target.value && e.target.value !== loja.hoje ? e.target.value : null; dados.pedidos = await api('GET', `${P}pedidos${diaVisto ? `?dia=${diaVisto}` : ''}`); listarPedidos(); };
   $('[name=som]', c).onchange = (e) => { localStorage.setItem('som', e.target.checked ? '1' : '0'); if (e.target.checked) bipe(); }; $('[name=imprimir]', c).onchange = (e) => localStorage.setItem('imprimir', e.target.checked ? '1' : '0');
   listarPedidos($('[data-lista]', c));
 }
+async function mostrarAlertas(el = $('[data-alertas]')) {
+  if (!el) return; const { alertas } = await api('GET', P + 'alertas').catch(() => ({ alertas: [] }));
+  pintar(el, alertas.map((a) => html`<p class="${a.nivel === 'grave' ? 'falha' : 'atencao'}">${a.texto}${a.onde === 'pedidos' ? '' : html` <a href="#/${a.onde}">Ver</a>`}</p>`));
+}
+setInterval(() => { if (loja && !document.hidden) void mostrarAlertas(); }, 60_000);
 function listarPedidos(l = $('[data-lista]')) {
   if (!l) return; const doDia = dados.pedidos.pedidos; const antigos = diaVisto ? [] : dados.pedidos.problemas.filter((x) => !doDia.some((y) => y.id === x.id)); const ps = [...antigos, ...doDia];
   pintar(l, ps.length ? ps.map(cartaoPedido) : html`<p class="nota">Nenhum pedido neste dia. Eles aparecem aqui na hora.</p>`);
@@ -91,26 +79,27 @@ function listarPedidos(l = $('[data-lista]')) {
     if (a === 'codigos') return void abrir(html`<div class="topo"><h2>Senha ${p.senha}</h2><button class="b" data-fechar>Fechar</button></div><p class="nota">Leia os códigos na tela com o leitor do caixa.</p><ol class="codigos">${codigos(p, loja.repetirCodigo)}</ol>`);
     if (a === 'cancelar' && !await confirmar(`Cancelar o pedido ${p.senha}?`, p.pago ? 'O Pix já foi pago. Cancelar aqui não devolve o dinheiro: faça a devolução no Mercado Pago ou no seu PDV.' : 'O cliente não será avisado.', 'Cancelar o pedido')) return;
     if (a === 'reenviar' && p.envio === 'incerto' && !await confirmar('O pedido já está no PDV?', 'O PDV recebeu este pedido e não respondeu. Procure por ele antes: se já estiver lá, enviar de novo cria outro igual.', 'Não está, enviar de novo')) return;
-    b.disabled = true; try { await api('POST', `${P}pedidos/${p.id}/${a}`, {}); } catch (erro) { avisar(erro.message); } await contar(); listarPedidos();
+    b.disabled = true; try { await api('POST', `${P}pedidos/${p.id}/${a}`, {}); } catch (erro) { avisar(erro.message); } await contar(); listarPedidos(); void mostrarAlertas();
   };
 }
 function cartaoPedido(p) {
   const ruim = ['falhou', 'incerto'].includes(p.envio), feito = ['concluido', 'cancelado'].includes(p.estado); const b = (a, t, k = '') => html`<button class="b m ${k}" data-a="${a}" data-id="${p.id}">${t}</button>`;
   return html`<article class="pedido ${ruim && !feito ? 'falhou' : ''} ${feito ? 'feito' : ''}"><header><p class="senha">${p.senha}</p><span>${p.dia && p.dia !== loja.hoje ? `${p.dia.split('-').reverse().slice(0, 2).join('/')} ` : ''}${hora(p.criadoEm)}${p.nome ? html`<br>${p.nome}` : ''}${p.consumo ? html`<br>${p.consumo === 'aqui' ? 'Comer aqui' : 'Para levar'}` : ''}</span></header>
-    <p>${tag(p.pago ? ['ok', 'Pago com Pix'] : p.estado === 'confirmado' ? ['', 'Paga no caixa'] : null)}${tag(ESTADO[p.estado])}${p.estado === 'confirmado' || p.pago ? tag(ENVIO[p.envio]) : ''}${p.numeroExterno ? html`<span class="tag neutra">PDV nº ${p.numeroExterno}</span>` : ''}</p>
-    <ul>${p.itens.map((i) => html`<li><span>${i.quantidade}× ${i.nome}${i.opcoes.map((o) => html`<small>${o.nome}</small>`)}</span><span>${reais(i.total)}</span></li>`)}</ul><p class="topo"><b>Total</b><b>${reais(p.total)}</b></p>
+    <p>${tag(p.pago ? ['ok', p.pagamento === 'pix' ? 'Pago com Pix' : 'Pago'] : p.estado === 'confirmado' ? ['', 'Paga no caixa'] : null)}${tag(p.prontoEm && p.estado === 'confirmado' ? ['ok', `Chamado às ${hora(p.prontoEm)}`] : null)}${tag(ESTADO[p.estado])}${p.estado === 'confirmado' || p.pago ? tag(ENVIO[p.envio]) : ''}${p.numeroExterno ? html`<span class="tag neutra">PDV nº ${p.numeroExterno}</span>` : ''}</p>
+    <ul>${p.itens.map((i) => html`<li><span>${i.quantidade}× ${i.nome}${i.opcoes.map((o) => html`<small>${o.nome}</small>`)}${i.obs ? html`<strong class="obs">${i.obs}</strong>` : ''}</span><span>${reais(i.total)}</span></li>`)}${p.desconto ? html`<li><span>Cupom ${p.cupom}</span><span>− ${reais(p.desconto)}</span></li>` : ''}</ul><p class="topo"><b>Total</b><b>${reais(p.total)}</b></p>
     ${p.avisos.map((a) => html`<p class="atencao">${a}</p>`)}${p.erro && !feito ? html`<p class="falha">${p.erro}</p>` : ''}
-    <p class="fila">${ruim && p.estado !== 'cancelado' ? html`${b('reenviar', 'Enviar de novo', 'p')}${b('ja-esta-no-pdv', 'Já está no PDV')}` : ''}${p.estado === 'confirmado' ? b('concluir', 'Concluir', ruim ? '' : 'p') : ''}${p.estado === 'cancelado' ? '' : html`${b('imprimir', 'Imprimir')}${loja.conector.tipo === 'cupom' ? b('codigos', 'Códigos na tela') : ''}`}${feito || p.estado === 'cancelando' ? '' : b('cancelar', 'Cancelar', 'perigo')}</p></article>`;
+    <p class="fila">${ruim && p.estado !== 'cancelado' ? html`${b('reenviar', 'Enviar de novo', 'p')}${b('ja-esta-no-pdv', 'Já está no PDV')}` : ''}${p.estado === 'confirmado' ? html`${p.pago ? '' : b('receber', 'Recebi no caixa', ruim ? '' : 'p')}${loja.modo === 'comida' ? b('pronto', p.prontoEm ? 'Chamar de novo' : 'Pronto: chamar', p.pago && !ruim && !p.prontoEm ? 'p' : '') : ''}${b('concluir', 'Concluir', p.pago && !ruim && (p.prontoEm || loja.modo !== 'comida') ? 'p' : '')}` : ''}${p.estado === 'cancelado' ? '' : html`${b('imprimir', 'Imprimir')}${loja.conector.tipo === 'cupom' ? b('codigos', 'Códigos na tela') : ''}`}${feito || p.estado === 'cancelando' ? '' : b('cancelar', 'Cancelar', 'perigo')}</p></article>`;
 }
 
 // ── Produtos ──
 async function produtos(c) {
   const cat = dados.catalogo = await api('GET', P + 'catalogo'); const deFora = loja.importa;
-  pintar(c, html`<div class="topo"><h1>Produtos</h1><div class="fila">${deFora ? html`<button class="b p" data-sinc>Atualizar agora</button>` : html`<button class="b p" data-novo>Novo produto</button><button class="b" data-planilha>Importar planilha</button><button class="b" data-categorias>Categorias</button>`}</div></div>
+  pintar(c, html`<div class="topo"><h1>Produtos</h1><div class="fila">${deFora ? html`<button class="b p" data-sinc>Atualizar agora</button><button class="b" data-categorias>Horário das categorias</button>` : html`<button class="b p" data-novo>Novo produto</button><button class="b" data-planilha>Importar planilha</button><button class="b" data-categorias>Categorias</button>`}</div></div>
     ${deFora ? html`<p class="${loja.sincronia?.erro ? 'falha' : 'nota'}">${loja.sincronia?.erro ? `A última atualização falhou: ${loja.sincronia.erro}` : `Os produtos vêm do seu PDV. Preço, nome e adicionais mudam lá. Última atualização: ${quando(loja.sincronia?.em)}.`}</p>` : ''}
     ${cat.produtos.length ? html`<input type="search" placeholder="Procurar por nome ou código" aria-label="Procurar"><div class="bloco rolar"><table><thead><tr><th></th><th>Produto</th><th>Categoria</th><th>Código</th><th class="fim">Preço</th><th>No totem</th><th></th></tr></thead><tbody></tbody></table></div>` : html`<div class="bloco"><h2>${deFora ? 'Nada veio do PDV ainda' : 'Cadastre ou importe seus produtos'}</h2><p class="nota">${deFora ? 'Confira a conexão com o PDV.' : 'A planilha é o jeito mais rápido: exporte os produtos do seu PDV em CSV, com nome, preço e código de barras.'}</p></div>`}`);
-  const corpo = $('tbody', c); const listar = (q = '') => { const t = q.toLowerCase(); const ps = cat.produtos.filter((p) => !t || p.nome.toLowerCase().includes(t) || p.codigo?.includes(t)); pintar(corpo, html`${ps.slice(0, 300).map((p) => html`<tr class="${p.disponivel ? '' : 'fora'}"><td>${p.imagem ? html`<img src="${p.imagem}" alt="" loading="lazy">` : ''}</td><td><b>${p.nome}</b></td><td>${cat.categorias.find((x) => x.id === p.categoria_id)?.nome ?? ''}</td><td>${p.codigo ?? ''}</td><td class="fim">${reais(p.preco)}</td><td>${deFora ? (p.disponivel ? 'À venda' : 'Em falta') : html`<label class="marca"><input type="checkbox" data-disp="${p.id}" ${p.disponivel ? 'checked' : ''} aria-label="À venda: ${p.nome}">À venda</label>`}</td><td class="fim"><button class="b m" data-editar="${p.id}">${deFora ? 'Foto' : 'Editar'}</button></td></tr>`)}${ps.length > 300 ? html`<tr><td colspan="7">Mostrando 300 de ${ps.length}. Use a busca.</td></tr>` : ''}`); };
-  if (corpo) { listar(); $('[type=search]', c).oninput = (e) => listar(e.target.value); corpo.onchange = async (e) => { const i = e.target.closest('[data-disp]'); if (!i) return; try { await api('PATCH', `${P}produtos/${i.dataset.disp}`, { disponivel: i.checked }); cat.produtos.find((p) => p.id === i.dataset.disp).disponivel = i.checked ? 1 : 0; i.closest('tr').classList.toggle('fora', !i.checked); } catch (erro) { i.checked = !i.checked; avisar(erro.message); } }; corpo.onclick = (e) => { const b = e.target.closest('[data-editar]'); if (b) editarProduto(cat.produtos.find((p) => p.id === b.dataset.editar)); }; }
+  const vende = (p) => p.disponivel && !p.pausado && p.estoque !== 0;
+  const corpo = $('tbody', c); const listar = (q = '') => { const t = q.toLowerCase(); const ps = cat.produtos.filter((p) => !t || p.nome.toLowerCase().includes(t) || p.codigo?.includes(t)); pintar(corpo, html`${ps.slice(0, 300).map((p) => html`<tr class="${vende(p) ? '' : 'fora'}"><td>${p.imagem ? html`<img src="${p.imagem}" alt="" loading="lazy">` : ''}</td><td><b>${p.nome}</b>${p.destaque ? html` <span class="tag">Destaque</span>` : ''}${p.estoque !== null ? html` <span class="tag ${p.estoque ? 'neutra' : 'ruim'}">${p.estoque ? `Restam ${p.estoque}` : 'Acabou'}</span>` : ''}</td><td>${cat.categorias.find((x) => x.id === p.categoria_id)?.nome ?? ''}</td><td>${p.codigo ?? ''}</td><td class="fim">${reais(p.preco)}</td><td>${p.externo && !p.disponivel ? 'Em falta no PDV' : html`<label class="marca"><input type="checkbox" data-disp="${p.id}" ${p.disponivel && !p.pausado ? 'checked' : ''} aria-label="À venda: ${p.nome}">À venda</label>`}</td><td class="fim"><button class="b m" data-editar="${p.id}">Editar</button></td></tr>`)}${ps.length > 300 ? html`<tr><td colspan="7">Mostrando 300 de ${ps.length}. Use a busca.</td></tr>` : ''}`); };
+  if (corpo) { listar(); $('[type=search]', c).oninput = (e) => listar(e.target.value); corpo.onchange = async (e) => { const i = e.target.closest('[data-disp]'); if (!i) return; const p = cat.produtos.find((x) => x.id === i.dataset.disp); try { await api('PATCH', `${P}produtos/${p.id}`, p.externo ? { pausado: !i.checked } : { disponivel: i.checked, pausado: false }); if (!p.externo) p.disponivel = i.checked ? 1 : 0; p.pausado = p.externo && !i.checked ? 1 : 0; i.closest('tr').classList.toggle('fora', !vende(p)); } catch (erro) { i.checked = !i.checked; avisar(erro.message); } }; corpo.onclick = (e) => { const b = e.target.closest('[data-editar]'); if (b) editarProduto(cat.produtos.find((p) => p.id === b.dataset.editar)); }; }
   c.addEventListener('click', async (e) => {
     if (e.target.closest('[data-novo]')) editarProduto(null); else if (e.target.closest('[data-planilha]')) planilha(); else if (e.target.closest('[data-categorias]')) editarCategorias();
     else if (e.target.closest('[data-sinc]')) { e.target.disabled = true; try { const r = await api('POST', P + 'conector/sincronizar', {}, { tempo: 60_000 }); avisar(`Pronto: ${r.sincronia.produtos} produtos.`); } catch (erro) { avisar(erro.message); } loja = await lerLoja(); rota(); }
@@ -119,6 +108,7 @@ async function produtos(c) {
 function editarProduto(p) {
   const deFora = loja.importa; const cat = dados.catalogo; let grupos = structuredClone(p?.adicionais ?? []);
   abrir(html`<form><h2>${p ? p.nome : 'Novo produto'}</h2>${deFora ? '' : html`${campo('Nome', 'nome', p?.nome, { obrigatorio: true })}<div class="lado-a-lado">${campo('Preço', 'preco', p ? emReais(p.preco) : '', { obrigatorio: true, dica: '12,90' })}${lista('Categoria', 'categoriaId', p?.categoria_id, [['', 'Sem categoria'], ...cat.categorias.map((x) => [x.id, x.nome])])}${campo('Código de barras', 'codigo', p?.codigo, { ajuda: 'O mesmo do seu PDV.' })}</div>${campo('Descrição', 'descricao', p?.descricao)}<div data-grupos></div><p><button type="button" class="b m" data-mais-grupo>Colocar adicionais ou escolhas</button></p>`}
+    <div class="lado-a-lado">${campo('Quantos restam', 'estoque', p?.estoque ?? '', { tipo: 'number', min: '0', ajuda: 'Vazio: não conta. Com número, cada venda desconta e o produto sai sozinho quando acaba.' })}</div>${marca('Dar destaque: aparece primeiro e nas sugestões', 'destaque', p?.destaque)}<fieldset class="fila">${cat.etiquetas.map((e) => marca(e[0].toUpperCase() + e.slice(1), `e_${e}`, p?.etiquetas.includes(e)))}</fieldset>
     <label>Foto<small>JPG, PNG ou WebP. É reduzida antes de enviar.</small><input type="file" name="foto" accept="image/jpeg,image/png,image/webp"></label><p class="fila"><button class="b p">Salvar</button><button type="button" class="b" data-fechar>Voltar</button>${p && !deFora ? html`<button type="button" class="b perigo" data-apagar>Apagar</button>` : ''}</p></form>`);
   const f = $('form', janela);
   const ler = () => { grupos = [...f.querySelectorAll('.grupo')].map((g) => ({ id: g.dataset.id || undefined, nome: $('[data-n]', g).value, min: Number($('[data-min]', g).value), max: Number($('[data-max]', g).value), opcoes: [...g.querySelectorAll('.opcao')].map((o) => ({ id: o.dataset.id || undefined, nome: $('[data-on]', o).value, texto: $('[data-op]', o).value, codigo: $('[data-oc]', o).value.trim() || null })) })); };
@@ -130,7 +120,9 @@ function editarProduto(p) {
   });
   let salvo = p?.id;
   formulario(f, async (d) => {
-    if (!deFora) { ler(); const corpo = { nome: d.nome, preco: emCentavos(d.preco), categoriaId: d.categoriaId || null, codigo: d.codigo.trim() || null, descricao: d.descricao, adicionais: grupos.map((g) => ({ ...g, opcoes: g.opcoes.map(({ texto, ...o }) => ({ ...o, preco: emCentavos(texto || '0') })) })) }; if (salvo) await api('PATCH', `${P}produtos/${salvo}`, corpo); else salvo = (await api('POST', P + 'produtos', corpo)).id; }
+    const daqui = { destaque: Boolean(d.destaque), estoque: d.estoque === '' ? null : Number(d.estoque), etiquetas: cat.etiquetas.filter((e) => d[`e_${e}`]) };
+    if (deFora) await api('PATCH', `${P}produtos/${salvo}`, daqui);
+    if (!deFora) { ler(); const corpo = { ...daqui, nome: d.nome, preco: emCentavos(d.preco), categoriaId: d.categoriaId || null, codigo: d.codigo.trim() || null, descricao: d.descricao, adicionais: grupos.map((g) => ({ ...g, opcoes: g.opcoes.map(({ texto, ...o }) => ({ ...o, preco: emCentavos(texto || '0') })) })) }; if (salvo) await api('PATCH', `${P}produtos/${salvo}`, corpo); else salvo = (await api('POST', P + 'produtos', corpo)).id; }
     if (d.foto?.size) await api('PUT', `${P}produtos/${salvo}/imagem`, await reduzir(d.foto, 900), { tipo: 'image/jpeg', tempo: 60_000 });
     fechar(); avisar('Salvo.'); rota();
   });
@@ -139,9 +131,19 @@ async function reduzir(arquivo, lado, tipo = 'image/jpeg') {
   const i = await createImageBitmap(arquivo).catch(() => { throw new Error('Não consegui abrir essa foto. Use JPG, PNG ou WebP.'); }); const k = Math.min(1, lado / Math.max(i.width, i.height)); const t = document.createElement('canvas'); t.width = Math.round(i.width * k); t.height = Math.round(i.height * k); const x = t.getContext('2d'); if (tipo === 'image/jpeg') { x.fillStyle = '#fff'; x.fillRect(0, 0, t.width, t.height); } x.drawImage(i, 0, 0, t.width, t.height);
   return new Promise((ok) => t.toBlob(ok, tipo, .82));
 }
+function horarioDaCategoria(x) {
+  abrir(html`<form><h2>Quando ${x.nome} aparece</h2><div data-h></div><p class="fila"><button class="b p">Salvar</button><button type="button" class="b" data-volta>Voltar</button></p></form>`);
+  const ler = horarios($('[data-h]', janela), x.horarios, 'Sempre. Coloque um horário para, por exemplo, o café da manhã sumir depois das 11h.'); $('[data-volta]', janela).onclick = editarCategorias;
+  formulario($('form', janela), async () => { await api('PATCH', `${P}categorias/${x.id}`, { horarios: ler() }); dados.catalogo = await api('GET', P + 'catalogo'); editarCategorias(); });
+}
 function editarCategorias() {
   const cs = dados.catalogo.categorias;
-  abrir(html`<div class="topo"><h2>Categorias</h2><button class="b" data-fechar>Fechar</button></div><ul>${cs.map((x, i) => html`<li class="fila"><form class="fila" data-id="${x.id}"><input name="nome" value="${x.nome}" aria-label="Nome da categoria"><button class="b m">Salvar</button>${i ? html`<button type="button" class="b m" data-sobe="${i}" aria-label="Subir ${x.nome}">↑</button>` : ''}<button type="button" class="b m perigo" data-apaga="${x.id}">Apagar</button></form></li>`)}</ul><form data-nova class="fila"><input name="nome" placeholder="Nova categoria" aria-label="Nova categoria" required><button class="b p">Criar</button></form>`);
+  if (loja.importa) {
+    abrir(html`<div class="topo"><h2>Horário das categorias</h2><button class="b" data-fechar>Fechar</button></div><ul class="linhas">${cs.map((x, i) => html`<li class="topo"><span><b>${x.nome}</b><br><small>${x.horarios.length ? horarioDito(x.horarios) : 'sempre'}</small></span><button type="button" class="b m" data-hora="${i}">Mudar</button></li>`)}</ul>`);
+    janela.querySelectorAll('[data-hora]').forEach((b) => { b.onclick = () => horarioDaCategoria(cs[b.dataset.hora]); }); return;
+  }
+  abrir(html`<div class="topo"><h2>Categorias</h2><button class="b" data-fechar>Fechar</button></div><ul>${cs.map((x, i) => html`<li class="fila"><form class="fila" data-id="${x.id}"><input name="nome" value="${x.nome}" aria-label="Nome da categoria"><button class="b m">Salvar</button>${i ? html`<button type="button" class="b m" data-sobe="${i}" aria-label="Subir ${x.nome}">↑</button>` : ''}<button type="button" class="b m" data-hora="${i}">${x.horarios.length ? horarioDito(x.horarios) : 'Horário'}</button><button type="button" class="b m perigo" data-apaga="${x.id}">Apagar</button></form></li>`)}</ul><form data-nova class="fila"><input name="nome" placeholder="Nova categoria" aria-label="Nova categoria" required><button class="b p">Criar</button></form>`);
+  janela.querySelectorAll('[data-hora]').forEach((b) => { b.onclick = () => horarioDaCategoria(cs[b.dataset.hora]); });
   const dePois = async () => { dados.catalogo = await api('GET', P + 'catalogo'); editarCategorias(); rota(); };
   janela.querySelectorAll('form[data-id]').forEach((f) => formulario(f, async (d) => { await api('PATCH', `${P}categorias/${f.dataset.id}`, d); await dePois(); })); formulario($('[data-nova]', janela), async (d) => { await api('POST', P + 'categorias', d); await dePois(); });
   janela.querySelectorAll('[data-apaga]').forEach((b) => { b.onclick = async () => { try { await api('DELETE', `${P}categorias/${b.dataset.apaga}`); await dePois(); } catch (e) { avisar(e.message); } }; });
@@ -157,9 +159,9 @@ function planilha() {
 // ── Aparelhos ──
 async function aparelhos(c) {
   const r0 = await api('GET', P + 'aparelhos'); const as = r0.aparelhos.map((a) => ({ ...a, online: a.vistoEm > r0.agora - 100_000 })); const codigo = new URLSearchParams(location.hash.split('?')[1]).get('codigo') ?? '';
-  pintar(c, html`<h1>Aparelhos</h1><div class="bloco"><h2>Vincular um aparelho</h2><p class="nota">No tablet, computador ou totem, abra <b>${location.origin}/totem/</b> no navegador. Ele mostra um código de 6 números.</p><form><div class="lado-a-lado">${campo('Código que aparece na tela', 'codigo', codigo, { obrigatorio: true, dica: '000 000' })}${campo('Nome do aparelho', 'nome', as.length ? '' : 'Entrada', { obrigatorio: true, dica: 'Entrada' })}</div>${marca('Tem impressora: imprimir o cupom em cada pedido', 'imprime', false)}<p><button class="b p">Vincular</button></p></form></div>
-    ${as.length ? html`<div class="bloco rolar"><table><thead><tr><th>Letra</th><th>Nome</th><th>Situação</th><th>Impressora</th><th></th></tr></thead><tbody>${as.map((a) => html`<tr><td><b>${a.letra}</b></td><td>${a.nome}</td><td>${a.online ? html`<span class="tag ok">Ligado</span>` : html`<span class="tag neutra">Desligado</span> visto ${quando(a.vistoEm)}`}</td><td><label class="marca"><input type="checkbox" data-imp="${a.id}" ${a.imprime ? 'checked' : ''}>Imprime</label></td><td class="fim"><button class="b m" data-nome="${a.id}">Renomear</button> <button class="b m perigo" data-tira="${a.id}">Desvincular</button></td></tr>`)}</tbody></table></div><p class="nota">A letra abre a senha: o primeiro pedido do dia no aparelho ${as[0].letra} é ${as[0].letra}001. Assim duas telas nunca dão a mesma senha.</p>` : ''}`);
-  formulario($('form', c), async (d) => { const r = await api('POST', P + 'aparelhos', { codigo: d.codigo.replace(/\D/g, ''), nome: d.nome, imprime: Boolean(d.imprime) }); avisar(`Vinculado. As senhas dele começam com ${r.letra}.`); if (codigo) history.replaceState(null, '', '#/aparelhos'); rota(); });
+  pintar(c, html`<h1>Aparelhos</h1><div class="bloco"><h2>Vincular um aparelho</h2><p class="nota">No tablet, computador ou totem, abra <b>${location.origin}/totem/</b> no navegador. Na TV que chama as senhas, abra <b>${location.origin}/senhas/</b>. A tela mostra um código de 6 números.</p><form><div class="lado-a-lado">${campo('Código que aparece na tela', 'codigo', codigo, { obrigatorio: true, dica: '000 000' })}${campo('Nome do aparelho', 'nome', as.length ? '' : 'Entrada', { obrigatorio: true, dica: 'Entrada' })}</div>${marca('Tem impressora: imprimir o cupom em cada pedido', 'imprime', false)}<p><button class="b p">Vincular</button></p></form></div>
+    ${as.length ? html`<div class="bloco rolar"><table><thead><tr><th>Letra</th><th>Nome</th><th>Situação</th><th>Impressora</th><th></th></tr></thead><tbody>${as.map((a) => html`<tr><td><b>${a.tipo === 'senhas' ? 'TV' : a.letra}</b></td><td>${a.nome}</td><td>${a.online ? html`<span class="tag ok">Ligado</span>` : html`<span class="tag neutra">Desligado</span> visto ${quando(a.vistoEm)}`}</td><td>${a.tipo === 'senhas' ? '' : html`<label class="marca"><input type="checkbox" data-imp="${a.id}" ${a.imprime ? 'checked' : ''}>Imprime</label>`}</td><td class="fim"><button class="b m" data-nome="${a.id}">Renomear</button> <button class="b m perigo" data-tira="${a.id}">Desvincular</button></td></tr>`)}</tbody></table></div><p class="nota">A letra abre a senha: o primeiro pedido do dia no aparelho A é A001. Assim duas telas nunca dão a mesma senha.</p>` : ''}`);
+  formulario($('form', c), async (d) => { const r = await api('POST', P + 'aparelhos', { codigo: d.codigo.replace(/\D/g, ''), nome: d.nome, imprime: Boolean(d.imprime) }); avisar(r.tipo === 'senhas' ? 'TV vinculada. Ela chama a senha quando você marca o pedido como pronto.' : `Vinculado. As senhas dele começam com ${r.letra}.`); if (codigo) history.replaceState(null, '', '#/aparelhos'); rota(); });
   c.addEventListener('change', async (e) => { const i = e.target.closest('[data-imp]'); if (i) await api('PATCH', `${P}aparelhos/${i.dataset.imp}`, { imprime: i.checked }).catch((erro) => { i.checked = !i.checked; avisar(erro.message); }); });
   c.addEventListener('click', async (e) => {
     const t = e.target.closest('[data-tira]'), n = e.target.closest('[data-nome]'); const a = as.find((x) => x.id === (t?.dataset.tira ?? n?.dataset.nome));
@@ -210,11 +212,12 @@ async function pix(c) {
 async function aparencia(c) {
   loja = await lerLoja();
   pintar(c, html`<h1>Loja e aparência</h1><form data-loja class="bloco"><div class="lado-a-lado">${campo('Nome da loja', 'nome', loja.nome, { obrigatorio: true })}${campo('Chamada da tela inicial', 'chamada', loja.chamada, { obrigatorio: true })}</div><div class="fila"><label>Cor<input type="color" name="cor" value="${loja.cor}"></label><div class="previa"><span data-pn>${loja.nome}</span><b data-pc>${loja.chamada}</b></div></div>
-    <div class="lado-a-lado">${lista('Tipo de loja', 'modo', loja.modo, [['comida', 'Comida: cardápio e senha'], ['varejo', 'Varejo: passa os produtos no leitor']])}${lista('Nome do cliente', 'nomeCliente', loja.nomeCliente, [['nao', 'Não perguntar'], ['opcional', 'Perguntar, pode pular'], ['obrigatorio', 'Sempre exigir']])}${campo('Segundos parado até perguntar “Ainda está aí?”', 'ociosidadeS', loja.ociosidadeS, { tipo: 'number', min: 20, max: 600 })}</div>${campo('Mensagem no fim do cupom', 'rodape', loja.rodape)}${marca('Perguntar se é para comer aqui ou levar', 'perguntarConsumo', loja.perguntarConsumo)}${marca('Aceitar pagamento no caixa', 'caixa', loja.caixa)}<p><button class="b p">Salvar</button></p></form>
+    <div class="lado-a-lado">${lista('Tipo de loja', 'modo', loja.modo, [['comida', 'Comida: cardápio e senha'], ['varejo', 'Varejo: passa os produtos no leitor']])}${lista('Nome do cliente', 'nomeCliente', loja.nomeCliente, [['nao', 'Não perguntar'], ['opcional', 'Perguntar, pode pular'], ['obrigatorio', 'Sempre exigir']])}${campo('Segundos parado até perguntar “Ainda está aí?”', 'ociosidadeS', loja.ociosidadeS, { tipo: 'number', min: 20, max: 600 })}</div>${campo('Mensagem no fim do cupom', 'rodape', loja.rodape)}${marca('Perguntar se é para comer aqui ou levar', 'perguntarConsumo', loja.perguntarConsumo)}${marca('Aceitar pagamento no caixa', 'caixa', loja.caixa)}${marca('Sugerir o que combina antes de pagar', 'sugerir', loja.sugerir)}${marca('Deixar o cliente escrever observação (sem cebola)', 'observacoes', loja.observacoes)}${marca('Mostrar o tempo de espera, calculado pelos últimos pedidos prontos', 'mostrarEspera', loja.mostrarEspera)}<h3>Horário de funcionamento</h3><div data-h></div><p><button class="b p">Salvar</button></p></form>
     <div class="bloco"><h2>Logo</h2>${loja.logo ? html`<p class="previa"><img src="${loja.logo}" alt="Logo atual" width="140"></p>` : ''}<form data-logo><label>Arquivo<small>PNG com fundo transparente fica melhor sobre a cor da loja.</small><input type="file" name="logo" accept="image/png,image/jpeg,image/webp" required></label><p class="fila"><button class="b p">Enviar</button>${loja.logo ? html`<button type="button" class="b perigo" data-sem-logo>Tirar o logo</button>` : ''}</p></form></div>
     <div class="bloco"><h2>Trocar a senha</h2><form data-senha><div class="lado-a-lado">${campo('Senha atual', 'atual', '', { tipo: 'password', obrigatorio: true, auto: 'current-password' })}${campo('Senha nova', 'nova', '', { tipo: 'password', obrigatorio: true, auto: 'new-password', ajuda: 'Pelo menos 10 caracteres.' })}</div><p><button class="b">Trocar a senha</button></p></form></div>`);
-  const f = $('[data-loja]', c); f.addEventListener('input', () => { aplicarCor(f.elements.cor.value); $('[data-pn]', f).textContent = f.elements.nome.value; $('[data-pc]', f).textContent = f.elements.chamada.value; });
-  formulario(f, async (d) => { await api('PATCH', P + 'loja', { nome: d.nome, chamada: d.chamada, cor: d.cor, modo: d.modo, nomeCliente: d.nomeCliente, ociosidadeS: Number(d.ociosidadeS), rodape: d.rodape, perguntarConsumo: Boolean(d.perguntarConsumo), caixa: Boolean(d.caixa) }); loja = await lerLoja(); avisar('Salvo. O totem já mudou.'); rota(); });
+  const f = $('[data-loja]', c); const lerHorarios = horarios($('[data-h]', f), loja.horarios, 'Sempre aberto. Com horário, o totem fecha e abre sozinho.');
+  f.addEventListener('input', () => { aplicarCor(f.elements.cor.value); $('[data-pn]', f).textContent = f.elements.nome.value; $('[data-pc]', f).textContent = f.elements.chamada.value; });
+  formulario(f, async (d) => { await api('PATCH', P + 'loja', { nome: d.nome, chamada: d.chamada, cor: d.cor, modo: d.modo, nomeCliente: d.nomeCliente, ociosidadeS: Number(d.ociosidadeS), rodape: d.rodape, perguntarConsumo: Boolean(d.perguntarConsumo), caixa: Boolean(d.caixa), sugerir: Boolean(d.sugerir), observacoes: Boolean(d.observacoes), mostrarEspera: Boolean(d.mostrarEspera), horarios: lerHorarios() }); loja = await lerLoja(); avisar('Salvo. O totem já mudou.'); rota(); });
   formulario($('[data-logo]', c), async (d) => { await api('PUT', P + 'logo', await reduzir(d.logo, 700, 'image/png'), { tipo: 'image/png', tempo: 60_000 }); avisar('Logo trocado.'); rota(); });
   if ($('[data-sem-logo]', c)) $('[data-sem-logo]', c).onclick = async () => { await api('DELETE', P + 'logo').catch((e) => avisar(e.message)); rota(); };
   formulario($('[data-senha]', c), async (d, x) => { await api('POST', P + 'senha', d); x.reset(); avisar('Senha trocada. As outras sessões saíram.'); });
