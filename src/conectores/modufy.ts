@@ -28,7 +28,7 @@ export function modufy(c: ConfigModufy, permitirLocal: boolean): Conector {
   }
   const corpo = (p: Pedido) => ({
     menuSlug: c.cardapio, pedidoId: p.id, senha: senhaDe(p), consumo: p.consumo, nome: p.nome ?? undefined, documento: p.documento ?? undefined, pagamento: p.pagamento === 'pix' ? 'PIX' : 'CAIXA',
-    itens: p.itens.map((i) => ({ menuItemId: i.externo, quantity: i.quantidade, modifierIds: i.opcoes.map((o) => o.id) })),
+    itens: p.itens.map((i) => ({ menuItemId: i.externo, quantity: i.quantidade, modifierIds: i.opcoes.map((o) => o.id), ...(i.obs ? { obs: i.obs } : {}) })),
   });
   const caminho = (p: Pedido) => `/totem/${loja}/${p.id}`;
   const situacao = (r: PedidoModufy): SituacaoPix => (r.pagamento?.status === 'PAID' ? 'pago' : r.status === 'CANCELLED' || (r.pagamento && r.pagamento.status !== 'PENDING') ? 'cancelado' : 'pendente');

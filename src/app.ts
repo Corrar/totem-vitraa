@@ -9,9 +9,12 @@ import * as catalogo from './catalogo.ts';
 import type { Config } from './config.ts';
 import { lerPlanilha } from './csv.ts';
 import { Eventos } from './eventos.ts';
-import { type Contexto, criarContexto, Erro, invalido, Limite, logico, naoAchei, Rotas, texto, umDe } from './http.ts';
+import { dentro } from './horario.ts';
+import { type Contexto, criarContexto, Erro, inteiro, invalido, Limite, logico, naoAchei, objeto, Rotas, texto, umDe } from './http.ts';
+import * as inteligencia from './inteligencia.ts';
 import { type Loja, Lojas } from './lojas.ts';
 import { type Aparelho, Pedidos } from './pedidos.ts';
+import * as promocoes from './promocoes.ts';
 import { cifrarSenha, Cofre, conferirSenha, iguais, resumo, token } from './segredos.ts';
 import { CONFIG_PADRAO } from './tipos.ts';
 
@@ -34,13 +37,18 @@ function carregarPublico(pasta: string) {
 
 export interface App { servidor: Server; lojas: Lojas; pedidos: Pedidos; parar(): Promise<void> }
 
+const COOKIE = { totem: 'aparelho', senhas: 'tela' } as const;
 export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
   const db = abrirBanco(join(cfg.pastaDados, 'totem.db'));
   const eventos = new Eventos(); const cofre = new Cofre(cfg.chaveSegredos);
   const lojas = new Lojas(db, cfg, cofre, eventos); const pedidos = new Pedidos(lojas, eventos);
   const { arquivos, versao } = carregarPublico(join(import.meta.dirname, '..', 'publico'));
   const rotas = new Rotas();
-  const limites = { entrar: new Limite(10, 15 * 60_000), entrarIp: new Limite(60, 15 * 60_000), cadastro: new Limite(10, HORA), vinculo: new Limite(60, 10 * 60_000), vincular: new Limite(15, 10 * 60_000), pedido: new Limite(60, 60_000), testar: new Limite(30, 60_000) };
+  const limites = { entrar: new Limite(10, 15 * 60_000), entrarIp: new Limite(60, 15 * 60_000), cadastro: new Limite(10, HORA), vinculo: new Limite(60, 10 * 60_000), vincular: new Limite(15, 10 * 60_000), pedido: new Limite(60, 60_000), testar: new Limite(30, 60_000), cupom: new Limite(20, 60_000), passos: new Limite(60, 60_000) };
+
+  // Reler milhares de vendas a cada consulta do totem seria desperdício: o que ele aprende muda devagar.
+  const memoria = new Map<string, { ate: number; dados: inteligencia.Aprendido }>();
+  const aprendido = (loja: string) => { let m = memoria.get(loja); if (!m || m.ate < Date.now()) memoria.set(loja, m = { ate: Date.now() + 10 * 60_000, dados: inteligencia.aprender(db, loja) }); return m.dados; };
 
   // ── Quem está falando ──
   const lojaDe = (c: Contexto): Loja => {
@@ -49,9 +57,9 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
     if (!s) throw new Erro(401, 'ENTRE', 'Entre com o e-mail e a senha da loja.');
     return lojas.obter(s.loja_id);
   };
-  const aparelhoDe = (c: Contexto): Aparelho => {
-    const t = c.cookie('aparelho');
-    const a = t ? (db.prepare('SELECT id, loja_id, nome, letra, imprime, visto_em FROM aparelhos WHERE token = ? AND revogado_em IS NULL').get(resumo(t)) as unknown as (Aparelho & { visto_em: number | null }) | undefined) : undefined;
+  const aparelhoDe = (c: Contexto, tipo: 'totem' | 'senhas' = 'totem'): Aparelho => {
+    const t = c.cookie(COOKIE[tipo]);
+    const a = t ? (db.prepare('SELECT id, loja_id, nome, letra, imprime, visto_em FROM aparelhos WHERE token = ? AND tipo = ? AND revogado_em IS NULL').get(resumo(t), tipo) as unknown as (Aparelho & { visto_em: number | null }) | undefined) : undefined;
     if (!a) throw new Erro(401, 'SEM_VINCULO', 'Este aparelho não está vinculado a uma loja.');
     if ((a.visto_em ?? 0) < Date.now() - 30_000) db.prepare('UPDATE aparelhos SET visto_em = ? WHERE id = ?').run(Date.now(), a.id);
     return a;
@@ -93,7 +101,7 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
   // ── Painel ──
   const verLoja = (l: Loja) => {
     const con = lojas.conector(l); const meio = lojas.meioPix(l);
-    return { nome: l.nome, email: l.email, config: l.config, conector: lojas.verConector(l), sincronia: l.sincronia, importa: !!con.importar, envia: !!con.enviar, pixDoPdv: !!con.pix, pix: l.pix && { conta: l.pix.conta, teste: l.pix.teste }, pixAtivo: meio !== null, redeLocal: cfg.permitirRedeLocal, hoje: pedidos.diaDe(Date.now()) };
+    return { nome: l.nome, email: l.email, config: l.config, conector: lojas.verConector(l), sincronia: l.sincronia, importa: !!con.importar, envia: !!con.enviar, pixDoPdv: !!con.pix, pix: l.pix && { conta: l.pix.conta, teste: l.pix.teste }, pixAtivo: meio !== null, aceitaPromocao: lojas.aceitaPromocao(l), aberta: lojas.aberta(l), redeLocal: cfg.permitirRedeLocal, hoje: pedidos.diaDe(Date.now()) };
   };
   painel('GET', '/loja', (_c, l) => verLoja(l));
   painel('PATCH', '/loja', async (c, l) => { const b = await c.corpo(); lojas.salvarConfig(lojas.obter(l.id), b); return verLoja(lojas.obter(l.id)); });
@@ -119,7 +127,7 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
   painel('PUT', '/logo', async (c, l) => { const i = await guardarImagem(c); lojas.salvarLogo(lojas.obter(l.id), i); return { logo: i }; });
   painel('DELETE', '/logo', (_c, l) => { lojas.salvarLogo(l, null); return { ok: true }; });
 
-  painel('GET', '/catalogo', (_c, l) => catalogo.listar(db, l.id));
+  painel('GET', '/catalogo', (_c, l) => { const x = catalogo.listar(db, l.id); return { ...x, produtos: x.produtos.map((p) => ({ ...p, imagem: p.foto ?? p.imagem })), etiquetas: catalogo.ETIQUETAS }; });
   const mudouCatalogo = (l: Loja) => lojas.avisarTotens(l.id);
   painel('POST', '/produtos', async (c, l) => { const id = catalogo.salvarProduto(db, l.id, null, await c.corpo()); mudouCatalogo(l); return { id }; });
   painel('PATCH', '/produtos/:id', async (c, l) => { catalogo.salvarProduto(db, l.id, c.params.id, await c.corpo()); mudouCatalogo(l); return { ok: true }; });
@@ -127,9 +135,9 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
   painel('PUT', '/produtos/:id/imagem', async (c, l) => {
     const p = catalogo.produto(db, l.id, c.params.id);
     if (!p?.ativo) throw naoAchei('Produto');
-    if (p.externo) throw new Erro(409, 'VEM_DO_PDV', 'A foto deste produto vem do PDV.');
+    
     const imagem = await guardarImagem(c);
-    db.prepare('UPDATE produtos SET imagem = ? WHERE loja_id = ? AND id = ?').run(imagem, l.id, p.id); mudouCatalogo(l);
+    db.prepare('UPDATE produtos SET foto = ? WHERE loja_id = ? AND id = ?').run(imagem, l.id, p.id); mudouCatalogo(l);
     return { imagem };
   });
   painel('POST', '/categorias', async (c, l) => { const id = catalogo.salvarCategoria(db, l.id, null, await c.corpo()); mudouCatalogo(l); return { id }; });
@@ -149,22 +157,22 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
   painel('PUT', '/pix', async (c, l) => { limites.testar.usar(l.id); const t = texto((await c.corpo()).token, 'Access Token', 300, 20); if (!/^[\x21-\x7e]+$/.test(t)) throw invalido('Access Token inválido.'); await lojas.conectarPix(l, t); return { ok: true }; });
   painel('DELETE', '/pix', (_c, l) => { lojas.desconectarPix(l); return { ok: true }; });
 
-  painel('GET', '/aparelhos', (_c, l) => ({ aparelhos: db.prepare('SELECT id, nome, letra, imprime, visto_em AS vistoEm, criado_em AS criadoEm FROM aparelhos WHERE loja_id = ? AND revogado_em IS NULL ORDER BY letra').all(l.id), agora: Date.now() }));
+  painel('GET', '/aparelhos', (_c, l) => ({ aparelhos: db.prepare('SELECT id, nome, letra, imprime, tipo, visto_em AS vistoEm, criado_em AS criadoEm FROM aparelhos WHERE loja_id = ? AND revogado_em IS NULL ORDER BY letra').all(l.id), agora: Date.now() }));
   painel('POST', '/aparelhos', async (c, l) => {
     limites.vincular.usar(l.id);
     const b = await c.corpo(); const codigo = texto(b.codigo, 'Código', 20).replace(/\D/g, ''); const nome = texto(b.nome, 'Nome do aparelho', 40); const imprime = b.imprime === undefined ? false : logico(b.imprime, 'Imprime');
     const t = token(); const id = randomUUID();
     const letra = transacao(db, () => {
-      const v = db.prepare('SELECT segredo FROM vinculos WHERE codigo = ? AND expira > ? AND token IS NULL').get(codigo, Date.now()) as { segredo: string } | undefined;
+      const v = db.prepare('SELECT segredo, tipo FROM vinculos WHERE codigo = ? AND expira > ? AND token IS NULL').get(codigo, Date.now()) as { segredo: string; tipo: string } | undefined;
       if (!v) throw new Erro(404, 'CODIGO_ERRADO', 'Não achei este código. Confira os 6 números na tela do aparelho: eles mudam a cada 10 minutos.');
       const usadas = new Set((db.prepare('SELECT letra FROM aparelhos WHERE loja_id = ? AND revogado_em IS NULL').all(l.id) as { letra: string }[]).map((x) => x.letra));
       // I e O ficam de fora: na senha, parecem 1 e 0.
-      const letras = [...'ABCDEFGHJKLMNPQRSTUVWXYZ']; const livre = [...letras, ...letras.flatMap((x) => letras.map((y) => x + y))].find((x) => !usadas.has(x))!;
-      db.prepare('INSERT INTO aparelhos (id, loja_id, nome, letra, token, imprime, criado_em) VALUES (?,?,?,?,?,?,?)').run(id, l.id, nome, livre, resumo(t), +imprime, Date.now());
+      const letras = [...'ABCDEFGHJKLMNPQRSTUVWXYZ']; const livre = v.tipo === 'senhas' ? `tela ${id}` : [...letras, ...letras.flatMap((x) => letras.map((y) => x + y))].find((x) => !usadas.has(x))!;
+      db.prepare('INSERT INTO aparelhos (id, loja_id, nome, letra, token, imprime, criado_em, tipo) VALUES (?,?,?,?,?,?,?,?)').run(id, l.id, nome, livre, resumo(t), +(imprime && v.tipo === 'totem'), Date.now(), v.tipo);
       db.prepare('UPDATE vinculos SET token = ? WHERE segredo = ?').run(t, v.segredo);
-      return livre;
+      return v.tipo === 'senhas' ? null : livre;
     });
-    return { id, letra };
+    return { id, letra, tipo: letra === null ? 'senhas' : 'totem' };
   });
   const aparelhoDaLoja = (l: Loja, id: string) => { if (!db.prepare('SELECT 1 FROM aparelhos WHERE loja_id = ? AND id = ? AND revogado_em IS NULL').get(l.id, id)) throw naoAchei('Aparelho'); };
   painel('PATCH', '/aparelhos/:id', async (c, l) => {
@@ -176,6 +184,15 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
   });
   painel('DELETE', '/aparelhos/:id', (c, l) => { aparelhoDaLoja(l, c.params.id); db.prepare('UPDATE aparelhos SET revogado_em = ? WHERE id = ?').run(Date.now(), c.params.id); eventos.avisar(`aparelho:${c.params.id}`, 'atualizar'); eventos.encerrar(`aparelho:${c.params.id}`); return { ok: true }; });
 
+  // ── Promoções, números e alertas ──
+  const semPromocao = (l: Loja) => { if (!lojas.aceitaPromocao(l)) throw new Erro(409, 'VEM_DO_PDV', 'Com o Modufy, o preço é o de lá. Faça a promoção no Modufy.'); };
+  painel('GET', '/promocoes', (_c, l) => ({ promocoes: promocoes.listar(db, l.id) }));
+  painel('POST', '/promocoes', async (c, l) => { semPromocao(l); const id = promocoes.salvar(db, l.id, null, await c.corpo()); mudouCatalogo(l); return { id }; });
+  painel('PATCH', '/promocoes/:id', async (c, l) => { promocoes.salvar(db, l.id, c.params.id, await c.corpo()); mudouCatalogo(l); return { ok: true }; });
+  painel('DELETE', '/promocoes/:id', (c, l) => { promocoes.apagar(db, l.id, c.params.id); mudouCatalogo(l); return { ok: true }; });
+  painel('GET', '/relatorio', (c, l) => { const d = Number(c.busca.get('dias') ?? 7); if (![1, 7, 30, 90].includes(d)) throw invalido('Período: 1, 7, 30 ou 90 dias.'); return inteligencia.relatorio(db, l.id, cfg.fuso, d); });
+  painel('GET', '/alertas', (_c, l) => ({ alertas: inteligencia.alertas(db, l.id, { aberto: lojas.aberta(l), erroPdv: l.sincronia.erro ?? null }) }));
+
   painel('GET', '/pedidos', (c, l) => {
     const dia = c.busca.get('dia') ?? pedidos.diaDe(Date.now());
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) throw invalido('Dia: use AAAA-MM-DD.');
@@ -183,26 +200,27 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
     const ver = (x: ReturnType<Pedidos['listar']>) => x.map((p) => pedidos.paraPainel(p, nomes));
     return { dia, pedidos: ver(pedidos.listar(l.id, dia)), problemas: ver(pedidos.comProblema(l.id)) };
   });
-  painel('POST', '/pedidos/:id/:acao', (c, l) => { pedidos.agir(l.id, c.params.id, umDe(c.params.acao, 'Ação', ['concluir', 'cancelar', 'reenviar', 'ja-esta-no-pdv'] as const)); return { ok: true }; });
+  painel('POST', '/pedidos/:id/:acao', (c, l) => { pedidos.agir(l.id, c.params.id, umDe(c.params.acao, 'Ação', ['concluir', 'cancelar', 'reenviar', 'ja-esta-no-pdv', 'receber', 'pronto'] as const)); return { ok: true }; });
 
   // ── Vínculo do aparelho ──
   rotas.em('POST', '/api/vinculo', async (c) => {
     limites.vinculo.usar(c.ip);
+    const tipo = umDe((await c.corpo()).tipo ?? 'totem', 'Tipo', ['totem', 'senhas'] as const);
     const agora = Date.now(); db.prepare('DELETE FROM vinculos WHERE expira < ?').run(agora);
     const segredo = token(); let codigo = '';
     do codigo = String(randomInt(1_000_000)).padStart(6, '0'); while (db.prepare('SELECT 1 FROM vinculos WHERE codigo = ?').get(codigo));
-    db.prepare('INSERT INTO vinculos (segredo, codigo, expira) VALUES (?,?,?)').run(resumo(segredo), codigo, agora + 600_000);
+    db.prepare('INSERT INTO vinculos (segredo, codigo, expira, tipo) VALUES (?,?,?,?)').run(resumo(segredo), codigo, agora + 600_000, tipo);
     c.gravarCookie('vinculo', segredo, 600);
     const base = cfg.urlPublica ?? `${c.seguro ? 'https' : 'http'}://${c.req.headers.host ?? ''}`;
     return { codigo, expiraEmS: 600, qr: await QRCode.toString(`${base}/painel/#/aparelhos?codigo=${codigo}`, { type: 'svg', margin: 0 }) };
   });
   rotas.em('GET', '/api/vinculo', (c) => {
     const s = c.cookie('vinculo');
-    const v = s ? (db.prepare('SELECT token FROM vinculos WHERE segredo = ? AND expira > ?').get(resumo(s), Date.now()) as { token: string | null } | undefined) : undefined;
+    const v = s ? (db.prepare('SELECT token, tipo FROM vinculos WHERE segredo = ? AND expira > ?').get(resumo(s), Date.now()) as { token: string | null; tipo: 'totem' | 'senhas' } | undefined) : undefined;
     if (!v) return { situacao: 'vencido' };
     if (!v.token) return { situacao: 'esperando' };
     db.prepare('DELETE FROM vinculos WHERE segredo = ?').run(resumo(s!));
-    c.gravarCookie('vinculo', null); c.gravarCookie('aparelho', v.token, APARELHO_S);
+    c.gravarCookie('vinculo', null); c.gravarCookie(COOKIE[v.tipo], v.token, APARELHO_S);
     return { situacao: 'vinculado' };
   });
 
@@ -210,17 +228,43 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
   totem('GET', '/estado', (c, a) => {
     c.gravarCookie('aparelho', c.cookie('aparelho')!, APARELHO_S);
     const l = lojas.obter(a.loja_id); const meio = lojas.meioPix(l); const cat = catalogo.listar(db, l.id); const dia = pedidos.diaDe(Date.now());
-    const usadas = new Set(cat.produtos.map((p) => p.categoria_id));
+    const agora = Date.now(); const promos = lojas.aceitaPromocao(l) ? promocoes.dePreco(db, l.id, cfg.fuso, agora) : []; const sabe = aprendido(l.id);
+    // Categoria fora do horário some da tela: café da manhã não aparece no jantar.
+    const naHora = new Set(cat.categorias.filter((x) => dentro(x.horarios, cfg.fuso, agora)).map((x) => x.id));
+    const produtos = cat.produtos.filter((p) => !p.categoria_id || naHora.has(p.categoria_id)); const usadas = new Set(produtos.map((p) => p.categoria_id)); const ativos = new Set(produtos.map((p) => p.id));
     return {
       versao, aparelho: { nome: a.nome, letra: a.letra, imprime: !!a.imprime }, dia, fuso: cfg.fuso, ultimoNumero: pedidos.ultimoNumero(a, dia),
-      loja: { nome: l.nome, ...l.config, aberto: l.sincronia.aberto !== false, pix: meio !== null, pedeDocumento: meio?.pedeDocumento ?? false, codigosNoCupom: l.conector.tipo === 'cupom' || !lojas.conector(l).enviar },
+      loja: { nome: l.nome, ...l.config, aberto: lojas.aberta(l), cupons: lojas.aceitaPromocao(l) && promocoes.listar(db, l.id).some((p) => p.tipo === 'cupom' && p.ativo), espera: l.config.mostrarEspera ? inteligencia.espera(db, l.id) : null, pix: meio !== null, pedeDocumento: meio?.pedeDocumento ?? false, codigosNoCupom: l.conector.tipo === 'cupom' || !lojas.conector(l).enviar },
       categorias: cat.categorias.filter((x) => usadas.has(x.id)).map(({ id, nome }) => ({ id, nome })),
-      produtos: cat.produtos.map((p) => ({ id: p.id, categoria: p.categoria_id, nome: p.nome, descricao: p.descricao, preco: p.preco, imagem: p.imagem, codigo: p.codigo, disponivel: !!p.disponivel, adicionais: p.adicionais })),
+      populares: inteligencia.populares(sabe, cfg.fuso, agora).filter((x) => ativos.has(x)).slice(0, 8),
+      combina: Object.fromEntries(Object.entries(sabe.combina).filter(([x]) => ativos.has(x)).map(([x, ys]) => [x, ys.map((y) => y.id).filter((y) => ativos.has(y))]).filter(([, ys]) => ys.length)),
+      produtos: produtos.map((p) => {
+        const { preco, promocao } = promocoes.precoDe(p, promos);
+        return { id: p.id, categoria: p.categoria_id, nome: p.nome, descricao: p.descricao, preco, ...(promocao ? { precoCheio: p.preco, promocao } : {}), imagem: p.foto ?? p.imagem, codigo: p.codigo, disponivel: catalogo.aVenda(p), destaque: !!p.destaque, etiquetas: p.etiquetas, ...(p.estoque !== null ? { estoque: p.estoque } : {}), adicionais: p.adicionais };
+      }),
     };
   });
   totem('GET', '/eventos', (c, a) => { eventos.ouvir(`aparelho:${a.id}`, c.res); });
   totem('PUT', '/pedidos/:id', async (c, a) => { limites.pedido.usar(a.id); return pedidos.criar(a, c.params.id, await c.corpo()); });
   totem('GET', '/pedidos/:id', (c, a) => pedidos.consultarNoTotem(a, c.params.id));
+  totem('POST', '/cupom', async (c, a) => {
+    limites.cupom.usar(a.id); const b = await c.corpo(); const l = lojas.obter(a.loja_id);
+    if (!lojas.aceitaPromocao(l)) throw new Erro(409, 'CUPOM_INVALIDO', 'Esta loja não aceita cupom no totem.');
+    const { codigo, desconto } = promocoes.cupom(db, a.loja_id, cfg.fuso, texto(b.codigo, 'Cupom', 20), inteiro(b.total, 'Total', 0, 1e10), Date.now());
+    return { codigo, desconto };
+  });
+  /** Contagem anônima do que acontece na tela: é o que alimenta as dicas do relatório. */
+  totem('POST', '/passos', async (c, a) => {
+    limites.passos.usar(a.id); const b = await c.corpo(); const passos: Record<string, number> = {};
+    for (const [k, n] of Object.entries(objeto(b.passos ?? {}, 'Passos'))) passos[umDe(k, 'Passo', inteligencia.PASSOS)] = inteiro(n, 'Passo', 1, 1000);
+    if (b.buscas !== undefined && (!Array.isArray(b.buscas) || b.buscas.length > 20)) throw invalido('Buscas: lista inválida.');
+    const buscas = ((b.buscas ?? []) as unknown[]).map((x) => texto(x, 'Busca', 30).toLowerCase());
+    transacao(db, () => inteligencia.contar(db, a.loja_id, pedidos.diaDe(Date.now()), passos, buscas)); return { ok: true };
+  });
+
+  // ── TV de senhas ──
+  rotas.em('GET', '/api/senhas/estado', (c) => { const a = aparelhoDe(c, 'senhas'); c.gravarCookie('tela', c.cookie('tela')!, APARELHO_S); const l = lojas.obter(a.loja_id); return { versao, loja: { nome: l.nome, cor: l.config.cor, logo: l.config.logo }, espera: inteligencia.espera(db, l.id), ...pedidos.paraSenhas(l.id) }; });
+  rotas.em('GET', '/api/senhas/eventos', (c) => { const a = aparelhoDe(c, 'senhas'); eventos.ouvir([`senhas:${a.loja_id}`, `aparelho:${a.id}`], c.res); });
   totem('POST', '/pedidos/:id/desistir', (c, a) => pedidos.desistir(a, c.params.id));
 
   rotas.em('GET', '/saude', () => { db.prepare('SELECT 1').get(); return { ok: true, versao }; });
@@ -250,7 +294,7 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
     }
     function servirArquivo(caminho: string): boolean {
       if (caminho === '/') { res.writeHead(302, { location: '/totem/' }).end(); return true; }
-      if (caminho === '/totem' || caminho === '/painel') { res.writeHead(302, { location: `${caminho}/` }).end(); return true; }
+      if (['/totem', '/painel', '/senhas'].includes(caminho)) { res.writeHead(302, { location: `${caminho}/` }).end(); return true; }
       const img = /^\/imagens\/([0-9a-f]{32}\.(?:jpg|png|webp))$/.exec(caminho);
       if (img) {
         const f = join(cfg.pastaDados, 'imagens', img[1]);

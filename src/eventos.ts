@@ -1,6 +1,6 @@
 import type { ServerResponse } from 'node:http';
 
-type Canal = string; // `loja:<id>` (painel) ou `aparelho:<id>`
+type Canal = string; // `loja:<id>` (painel), `aparelho:<id>` ou `senhas:<loja>` (TV)
 
 /** Avisos em tempo real por SSE. Só dizem "mudou": o conteúdo quem lê é a tela, com a permissão dela. */
 export class Eventos {
@@ -10,14 +10,15 @@ export class Eventos {
     this.pulso = setInterval(() => { for (const s of this.ouvintes.values()) for (const r of s) r.write(': pulso\n\n'); }, 25_000);
     this.pulso.unref();
   }
-  ouvir(canal: Canal, res: ServerResponse) {
-    const s = this.ouvintes.get(canal) ?? new Set();
-    this.ouvintes.set(canal, s);
-    if (s.size >= 50) { res.writeHead(429).end(); return; }
+  ouvir(canais: Canal | Canal[], res: ServerResponse) {
+    const lista = [canais].flat();
+    if (lista.some((c) => (this.ouvintes.get(c)?.size ?? 0) >= 50)) { res.writeHead(429).end(); return; }
     res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
     res.write('retry: 3000\n\n');
-    s.add(res);
-    res.on('close', () => { s.delete(res); if (!s.size && this.ouvintes.get(canal) === s) this.ouvintes.delete(canal); });
+    for (const canal of lista) {
+      const s = this.ouvintes.get(canal) ?? new Set(); this.ouvintes.set(canal, s); s.add(res);
+      res.on('close', () => { s.delete(res); if (!s.size && this.ouvintes.get(canal) === s) this.ouvintes.delete(canal); });
+    }
   }
   avisar(canal: Canal, tipo: string, dados: unknown = {}) {
     for (const r of this.ouvintes.get(canal) ?? []) r.write(`event: ${tipo}\ndata: ${JSON.stringify(dados)}\n\n`);

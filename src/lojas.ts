@@ -6,6 +6,7 @@ import { type ConfigModufy, modufy } from './conectores/modufy.ts';
 import type { Conector, MeioPix } from './conectores/tipos.ts';
 import type { Eventos } from './eventos.ts';
 import { Erro, inteiro, invalido, logico, naoAchei, objeto, opcional, texto, umDe } from './http.ts';
+import { dentro, lerJanelas } from './horario.ts';
 import { MercadoPago } from './pix.ts';
 import { conferirUrl, FalhaDeSaida } from './saida.ts';
 import { Cofre } from './segredos.ts';
@@ -32,6 +33,9 @@ export class Lojas {
     if (!l) throw naoAchei('Loja');
     return { id: l.id!, nome: l.nome!, email: l.email!, config: { ...CONFIG_PADRAO, ...JSON.parse(l.config!) }, conector: JSON.parse(l.conector!), pix: l.pix ? JSON.parse(l.pix) : null, sincronia: JSON.parse(l.sincronia!) };
   }
+  /** No Modufy, quem calcula o preço é ele: promoção daqui daria um total diferente do de lá. */
+  aceitaPromocao(l: Loja): boolean { return l.conector.tipo !== 'modufy'; }
+  aberta(l: Loja, ms = Date.now()): boolean { return l.sincronia.aberto !== false && dentro(l.config.horarios, this.cfg.fuso, ms); }
   conector(l: Loja): Conector {
     if (l.conector.tipo === 'modufy') return modufy(l.conector, this.cfg.permitirRedeLocal);
     if (l.conector.tipo === 'generico') return generico(l.conector, this.cofre, this.cfg.permitirRedeLocal);
@@ -59,6 +63,10 @@ export class Lojas {
       ociosidadeS: 'ociosidadeS' in b ? inteiro(b.ociosidadeS, 'Tempo parado', 20, 600) : c.ociosidadeS,
       caixa: 'caixa' in b ? logico(b.caixa, 'Pagar no caixa') : c.caixa,
       repetirCodigo: 'repetirCodigo' in b ? logico(b.repetirCodigo, 'Repetir código') : c.repetirCodigo,
+      sugerir: 'sugerir' in b ? logico(b.sugerir, 'Sugestões') : c.sugerir,
+      observacoes: 'observacoes' in b ? logico(b.observacoes, 'Observações') : c.observacoes,
+      mostrarEspera: 'mostrarEspera' in b ? logico(b.mostrarEspera, 'Tempo de espera') : c.mostrarEspera,
+      horarios: 'horarios' in b ? lerJanelas(b.horarios, 'Funcionamento') : c.horarios,
     };
     if (!/^#[0-9a-f]{6}$/.test(nova.cor)) throw invalido('Cor: use o formato #rrggbb.');
     if (!nova.caixa && !this.meioPix(l)) throw invalido('Sem Pix configurado, o totem precisa aceitar o pagamento no caixa.');

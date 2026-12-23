@@ -5,6 +5,8 @@ import type { MeioPix, ResultadoEnvio, SituacaoPix } from './conectores/tipos.ts
 import type { Eventos } from './eventos.ts';
 import { conflito, Erro, inteiro, invalido, naoAchei, objeto, opcional, texto, umDe } from './http.ts';
 import type { Loja, Lojas } from './lojas.ts';
+import { dentro } from './horario.ts';
+import * as promocoes from './promocoes.ts';
 import { type EstadoPedido, type ItemPedido, type Pedido, reais, senhaDe } from './tipos.ts';
 
 export interface Aparelho { id: string; loja_id: string; nome: string; letra: string; imprime: number }
@@ -48,11 +50,14 @@ export class Pedidos {
   private avisar(p: Pick<Pedido, 'id' | 'loja_id' | 'aparelho_id'>, novo = false) {
     this.eventos.avisar(`loja:${p.loja_id}`, 'pedido', { id: p.id, novo });
     this.eventos.avisar(`aparelho:${p.aparelho_id}`, 'pedido', { id: p.id });
+    this.eventos.avisar(`senhas:${p.loja_id}`, 'atualizar');
   }
   private anotar(id: string, aviso: string) { this.db.prepare(`UPDATE pedidos SET avisos = json_insert(avisos, '$[#]', ?) WHERE id = ?`).run(aviso, id); }
 
   // ── O totem ──
-  private montar(loja: string, bruto: unknown, semInternet: boolean) {
+  private montar(l: Loja, bruto: unknown, semInternet: boolean, quando: number) {
+    const loja = l.id; const fuso = this.lojas.cfg.fuso; const promos = this.lojas.aceitaPromocao(l) ? promocoes.dePreco(this.db, loja, fuso, quando) : [];
+    const horarios = new Map(catalogo.listar(this.db, loja).categorias.map((c) => [c.id, c.horarios])); const pedidos = new Map<string, number>();
     if (!Array.isArray(bruto) || !bruto.length || bruto.length > 60) throw invalido('Itens: mande de 1 a 60.');
     const avisos: string[] = []; const fora: string[] = []; const itens: ItemPedido[] = [];
     for (const b of bruto) {
@@ -60,7 +65,7 @@ export class Pedidos {
       const visto = opcional(x.visto, 'Descrição do item', 400);
       const p = catalogo.produto(this.db, loja, texto(x.produtoId, 'Produto', 80));
       if (!p) throw naoAchei('Produto');
-      if (!p.ativo || !p.disponivel) { if (!semInternet) { fora.push(p.nome); continue; } avisos.push(`${p.nome} saiu do cardápio ou acabou.`); }
+      if (!catalogo.aVenda(p) || !dentro(p.categoria_id ? horarios.get(p.categoria_id) : null, fuso, quando)) { if (!semInternet) { fora.push(p.nome); continue; } avisos.push(`${p.nome} saiu do cardápio ou acabou.`); }
       const ids = x.opcoes === undefined ? [] : Array.isArray(x.opcoes) && x.opcoes.length <= 60 && x.opcoes.every((o) => typeof o === 'string') ? [...new Set(x.opcoes as string[])] : (() => { throw invalido('Opções: mande uma lista de identificadores.'); })();
       const opcoes: ItemPedido['opcoes'] = [];
       for (const g of p.adicionais) {
@@ -76,8 +81,14 @@ export class Pedidos {
         if (!semInternet) { fora.push(p.nome); continue; }
         avisos.push(`Um adicional escolhido saiu do cardápio. O cliente pediu: ${visto ?? p.nome}.`);
       }
-      const precoUnitario = p.preco + opcoes.reduce((s, o) => s + o.preco, 0);
-      itens.push({ produtoId: p.id, externo: p.externo, codigo: p.codigo, nome: p.nome, quantidade, precoUnitario, total: precoUnitario * quantidade, opcoes });
+      const ja = (pedidos.get(p.id) ?? 0) + quantidade; pedidos.set(p.id, ja);
+      if (p.estoque !== null && ja > p.estoque && p.estoque > 0) {
+        if (!semInternet) throw conflito('CATALOGO_MUDOU', `${p.nome}: ${p.estoque === 1 ? 'só resta 1' : `só restam ${p.estoque}`}.`, { produtos: [p.nome] });
+        avisos.push(`${p.nome}: pediram ${ja} e restavam ${p.estoque}.`);
+      }
+      const obs = l.config.observacoes ? opcional(x.obs, 'Observação', 80) : null; const pr = promocoes.precoDe(p, promos);
+      const precoUnitario = pr.preco + opcoes.reduce((s, o) => s + o.preco, 0);
+      itens.push({ produtoId: p.id, externo: p.externo, codigo: p.codigo, nome: p.nome, quantidade, precoUnitario, total: precoUnitario * quantidade, opcoes, ...(obs ? { obs } : {}), ...(pr.promocao ? { promocao: pr.promocao, precoCheio: precoUnitario + p.preco - pr.preco } : {}) });
     }
     if (fora.length) throw conflito('CATALOGO_MUDOU', `${fora.join(', ')}: acabou ou mudou agora há pouco. Tire da sacola ou escolha de novo.`, { produtos: fora });
     return { itens, avisos, total: itens.reduce((s, i) => s + i.total, 0) };
@@ -97,7 +108,14 @@ export class Pedidos {
     const documento = opcional(b.documento, 'CPF ou CNPJ', 20)?.replace(/\D/g, '') ?? null;
     if (documento !== null && !documentoValido(documento)) throw invalido('CPF ou CNPJ inválido. Confira os números.');
     const totalVisto = inteiro(b.totalVisto, 'Total', 0, 1e10);
-    const { itens, avisos, total } = this.montar(a.loja_id, b.itens, semInternet);
+    const agora = Date.now();
+    const feito = semInternet && typeof b.criadoEm === 'number' && b.criadoEm <= agora + 60_000 && b.criadoEm > agora - 7 * DIA_MS ? Math.trunc(b.criadoEm) : agora;
+    if (!semInternet && !this.lojas.aberta(loja, agora)) throw conflito('LOJA_FECHADA', 'A loja está fechada agora.');
+    const { itens, avisos, total: subtotal } = this.montar(loja, b.itens, semInternet, feito);
+    const codigo = opcional(b.cupom, 'Cupom', 20);
+    if (codigo && !this.lojas.aceitaPromocao(loja)) throw conflito('CUPOM_INVALIDO', 'Esta loja não aceita cupom no totem.');
+    const cupom = codigo ? promocoes.cupom(this.db, loja.id, this.lojas.cfg.fuso, codigo, subtotal, feito) : null;
+    const total = subtotal - (cupom?.desconto ?? 0);
     if (total !== totalVisto) {
       if (!semInternet) throw conflito('PRECO_MUDOU', 'Um preço mudou agora há pouco. Confira a sacola de novo.');
       avisos.push(`O cliente viu ${reais(totalVisto)}; pelos preços de agora dá ${reais(total)}.`);
@@ -106,13 +124,12 @@ export class Pedidos {
     const meio = pagamento === 'pix' ? this.lojas.meioPix(loja) : null;
     if (pagamento === 'pix') {
       if (!meio) throw conflito('SEM_PIX', 'O Pix não está disponível agora. Pague no caixa.');
-      if (total <= 0) throw invalido('Não há nada a pagar neste pedido.');
+      if (total <= 0) throw conflito('SEM_PIX', 'Não há nada a pagar: escolha retirar no caixa.');
       if (meio.pedeDocumento && !documento) throw conflito('PEDE_DOCUMENTO', 'Para pagar por Pix, informe o CPF.');
     }
-    const agora = Date.now();
-    const feito = semInternet && typeof b.criadoEm === 'number' && b.criadoEm <= agora + 60_000 && b.criadoEm > agora - 7 * DIA_MS ? Math.trunc(b.criadoEm) : agora;
     const dia = this.diaDe(feito);
     const envia = this.lojas.conector(loja).enviar !== undefined;
+    let baixou = false;
     const criado = transacao(this.db, () => {
       if (this.ler(id)) return false;
       const ultimo = this.ultimoNumero(a, dia);
@@ -120,11 +137,15 @@ export class Pedidos {
       const pedido = b.numero === undefined ? 0 : inteiro(b.numero, 'Número', 1, 99_999);
       const numero = semInternet && pedido ? pedido : Math.max(pedido, ultimo + 1);
       if (semInternet && this.db.prepare('SELECT 1 FROM pedidos WHERE loja_id = ? AND letra = ? AND dia = ? AND numero = ?').get(a.loja_id, a.letra, dia, numero)) avisos.push('Esta senha saiu para dois pedidos. Confira pelos itens.');
-      this.db.prepare(`INSERT INTO pedidos (id, loja_id, aparelho_id, letra, numero, dia, consumo, nome, documento, itens, total, pagamento, estado, pix_expira, sem_internet, avisos, criado_em, envio)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, a.loja_id, a.id, a.letra, numero, dia, consumo, nome, documento, JSON.stringify(itens), total, pagamento,
-        meio ? 'aguardando_pagamento' : 'confirmado', meio ? agora + this.lojas.cfg.pixMinutos * 60_000 : null, +semInternet, JSON.stringify(avisos), feito, meio ? 'aguardando' : envia ? 'pendente' : 'dispensado');
+      this.db.prepare(`INSERT INTO pedidos (id, loja_id, aparelho_id, letra, numero, dia, consumo, nome, documento, itens, total, pagamento, estado, pix_expira, sem_internet, avisos, criado_em, desconto, cupom_id, cupom, envio)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, a.loja_id, a.id, a.letra, numero, dia, consumo, nome, documento, JSON.stringify(itens), total, pagamento,
+        meio ? 'aguardando_pagamento' : 'confirmado', meio ? agora + this.lojas.cfg.pixMinutos * 60_000 : null, +semInternet, JSON.stringify(avisos), feito, cupom?.desconto ?? 0, cupom?.id ?? null, cupom?.codigo ?? null, meio ? 'aguardando' : envia ? 'pendente' : 'dispensado');
+      // Daqui para baixo é na mesma transação: dois totens não vendem a última unidade nem o último cupom.
+      if (cupom && !this.db.prepare(`UPDATE promocoes SET usos = usos + 1 WHERE id = ? AND (json_extract(dados, '$.limite') IS NULL OR usos < json_extract(dados, '$.limite'))`).run(cupom.id).changes) throw conflito('CUPOM_INVALIDO', 'Este cupom já foi usado até o limite.');
+      baixou = this.baixar(a.loja_id, itens);
       return true;
     });
+    if (baixou) this.lojas.avisarTotens(a.loja_id);
     if (criado && meio) await this.naVez(id, () => this.gerarPix(id, meio));
     else if (criado) {
       this.avisar({ id, loja_id: a.loja_id, aparelho_id: a.id }, true);
@@ -133,6 +154,15 @@ export class Pedidos {
     return this.paraTotem(this.ler(id)!);
   }
 
+  /** Desconta do que resta. Devolve se algum produto passou a merecer aviso na tela (poucos ou nenhum). */
+  private baixar(loja: string, itens: ItemPedido[], sinal: 1 | -1 = 1): boolean {
+    let avisa = false;
+    for (const i of itens) {
+      const r = this.db.prepare('UPDATE produtos SET estoque = max(0, estoque - ?) WHERE loja_id = ? AND id = ? AND estoque IS NOT NULL RETURNING estoque').get(i.quantidade * sinal, loja, i.produtoId) as { estoque: number } | undefined;
+      if (r && r.estoque <= 5 + i.quantidade) avisa = true;
+    }
+    return avisa;
+  }
   /** Loja fechada ou item esgotado no PDV: melhor o cliente saber agora do que na fila do caixa. */
   private async esperarPdv(id: string) {
     let t: NodeJS.Timeout | undefined;
@@ -177,7 +207,8 @@ export class Pedidos {
     const vivo = p.estado === 'aguardando_pagamento' && p.pix?.copiaECola;
     return {
       id: p.id, senha: senhaDe(p), numero: p.numero, dia: p.dia, estado: p.estado, consumo: p.consumo, nome: p.nome, total: p.total, pagamento: p.pagamento, pago: p.pago_em !== null, criadoEm: p.criado_em,
-      itens: p.itens.map(({ nome, quantidade, total, codigo, opcoes }) => ({ nome, quantidade, total, codigo, opcoes: opcoes.map((o) => ({ nome: o.nome, preco: o.preco, codigo: o.codigo })) })),
+      desconto: p.desconto, cupom: p.cupom, prontoEm: p.pronto_em,
+      itens: p.itens.map(({ nome, quantidade, total, codigo, opcoes, obs, promocao, precoCheio }) => ({ nome, quantidade, total, codigo, obs, promocao, economia: precoCheio ? precoCheio * quantidade - total : 0, opcoes: opcoes.map((o) => ({ nome: o.nome, preco: o.preco, codigo: o.codigo })) })),
       pix: vivo ? { copiaECola: p.pix!.copiaECola, qr: await QRCode.toString(p.pix!.copiaECola!, { type: 'svg', margin: 0, errorCorrectionLevel: 'M' }), expira: p.pix_expira, agora: Date.now() } : null,
     };
   }
@@ -193,8 +224,12 @@ export class Pedidos {
     return fim;
   }
   private mudar(id: string, de: EstadoPedido[], para: EstadoPedido): boolean {
-    const n = this.db.prepare(`UPDATE pedidos SET estado = ?${para === 'cancelado' ? `, envio = CASE WHEN envio IN ('aguardando','pendente') THEN 'dispensado' ELSE envio END` : ''} WHERE id = ? AND estado IN (${de.map(() => '?').join(',')})`).run(para, id, ...de).changes;
-    if (n) this.avisar(this.ler(id)!);
+    let voltou = false;
+    const n = transacao(this.db, () => { const n = this.db.prepare(`UPDATE pedidos SET estado = ?${para === 'cancelado' ? `, envio = CASE WHEN envio IN ('aguardando','pendente') THEN 'dispensado' ELSE envio END` : ''} WHERE id = ? AND estado IN (${de.map(() => '?').join(',')})`).run(para, id, ...de).changes;
+      // Cancelado devolve o que tinha reservado: as unidades e o uso do cupom.
+      if (n && para === 'cancelado') { const p = this.ler(id)!; voltou = this.baixar(p.loja_id, p.itens, -1); if (p.cupom_id) this.db.prepare('UPDATE promocoes SET usos = max(0, usos - 1) WHERE id = ?').run(p.cupom_id); }
+      return n; });
+    if (n) { const p = this.ler(id)!; this.avisar(p); if (voltou) this.lojas.avisarTotens(p.loja_id); }
     return n > 0;
   }
   private conferirPix(id: string, minimoMs = 2_000): Promise<void> {
@@ -272,18 +307,33 @@ export class Pedidos {
     await Promise.allSettled([...env.map((x) => this.enviar(x.id)), ...pix.map((x) => this.conferirPix(x.id, 8_000))]);
   }
   /** Nome e CPF não precisam ficar para sempre. */
-  esquecerPessoas(dias = 90) { this.db.prepare('UPDATE pedidos SET nome = NULL, documento = NULL WHERE criado_em < ? AND (nome IS NOT NULL OR documento IS NOT NULL)').run(Date.now() - dias * DIA_MS); }
+  esquecerPessoas(dias = 90) { this.db.prepare('UPDATE pedidos SET nome = NULL, documento = NULL WHERE criado_em < ? AND (nome IS NOT NULL OR documento IS NOT NULL)').run(Date.now() - dias * DIA_MS); this.db.prepare('DELETE FROM buscas WHERE dia < ?').run(this.diaDe(Date.now() - dias * DIA_MS)); }
 
   // ── O painel ──
   paraPainel(p: Pedido, aparelhos: Map<string, string>) {
     return {
       id: p.id, senha: senhaDe(p), dia: p.dia, criadoEm: p.criado_em, aparelho: aparelhos.get(p.aparelho_id) ?? '', consumo: p.consumo, nome: p.nome, total: p.total, pagamento: p.pagamento, pago: p.pago_em !== null, estado: p.estado,
       semInternet: !!p.sem_internet, avisos: p.avisos, envio: p.envio, tentativas: p.tentativas, erro: p.erro, numeroExterno: p.numero_externo,
-      itens: p.itens.map(({ nome, quantidade, total, codigo, opcoes }) => ({ nome, quantidade, total, codigo, opcoes: opcoes.map((o) => ({ nome: o.nome, preco: o.preco, codigo: o.codigo })) })),
+      desconto: p.desconto, cupom: p.cupom, prontoEm: p.pronto_em,
+      itens: p.itens.map(({ nome, quantidade, total, codigo, opcoes, obs, promocao, precoCheio }) => ({ nome, quantidade, total, codigo, obs, promocao, economia: precoCheio ? precoCheio * quantidade - total : 0, opcoes: opcoes.map((o) => ({ nome: o.nome, preco: o.preco, codigo: o.codigo })) })),
     };
   }
-  agir(loja: string, id: string, acao: 'concluir' | 'cancelar' | 'reenviar' | 'ja-esta-no-pdv') {
+  /** O que a TV mostra: só a senha e o primeiro nome. */
+  paraSenhas(loja: string) {
+    const agora = Date.now(); const ver = (p: Record<string, unknown>) => ({ senha: senhaDe(p as unknown as Pedido), nome: typeof p.nome === 'string' ? p.nome.split(' ')[0] : null, chamado: p.chamado_em });
+    return {
+      prontos: this.db.prepare(`SELECT letra, numero, nome, chamado_em FROM pedidos WHERE loja_id = ? AND estado = 'confirmado' AND chamado_em > ? ORDER BY chamado_em DESC LIMIT 12`).all(loja, agora - 30 * 60_000).map(ver),
+      preparando: this.db.prepare(`SELECT letra, numero, nome, chamado_em FROM pedidos WHERE loja_id = ? AND estado = 'confirmado' AND pago_em IS NOT NULL AND pronto_em IS NULL AND criado_em > ? ORDER BY coalesce(pago_em, criado_em) LIMIT 40`).all(loja, agora - 6 * 3_600_000).map(ver),
+    };
+  }
+  agir(loja: string, id: string, acao: 'concluir' | 'cancelar' | 'reenviar' | 'ja-esta-no-pdv' | 'receber' | 'pronto') {
     const p = this.daLoja(loja, id);
+    if (acao === 'receber' || acao === 'pronto') {
+      const agora = Date.now();
+      const n = acao === 'receber' ? this.db.prepare(`UPDATE pedidos SET pago_em = ? WHERE id = ? AND estado = 'confirmado' AND pago_em IS NULL`).run(agora, id).changes : this.db.prepare(`UPDATE pedidos SET pronto_em = coalesce(pronto_em, ?), chamado_em = ? WHERE id = ? AND estado = 'confirmado'`).run(agora, agora, id).changes;
+      if (!n) throw conflito('ESTADO', acao === 'receber' ? 'Este pedido já está pago ou não está aberto.' : 'Só dá para chamar um pedido aberto.');
+      this.avisar(p); return;
+    }
     if (acao === 'concluir') { if (!this.mudar(id, ['confirmado'], 'concluido')) throw conflito('ESTADO', 'Só dá para concluir um pedido confirmado.'); return; }
     if (acao === 'cancelar') {
       if (p.envio === 'enviando') throw conflito('ENVIANDO', 'O pedido está indo para o PDV agora. Tente de novo em instantes.');

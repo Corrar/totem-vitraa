@@ -42,6 +42,29 @@ CREATE INDEX pedidos_dia ON pedidos(loja_id, dia, criado_em);
 CREATE INDEX pedidos_senha ON pedidos(loja_id, letra, dia, numero);
 CREATE INDEX pedidos_envio ON pedidos(envio, proxima) WHERE envio IN ('pendente', 'enviando');
 CREATE INDEX pedidos_pix ON pedidos(estado) WHERE estado IN ('aguardando_pagamento', 'cancelando');
+`, `
+ALTER TABLE produtos ADD COLUMN foto TEXT;
+ALTER TABLE produtos ADD COLUMN destaque INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE produtos ADD COLUMN pausado INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE produtos ADD COLUMN estoque INTEGER;
+ALTER TABLE produtos ADD COLUMN etiquetas TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE categorias ADD COLUMN horarios TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE aparelhos ADD COLUMN tipo TEXT NOT NULL DEFAULT 'totem';
+ALTER TABLE vinculos ADD COLUMN tipo TEXT NOT NULL DEFAULT 'totem';
+ALTER TABLE pedidos ADD COLUMN desconto INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pedidos ADD COLUMN cupom_id TEXT;
+ALTER TABLE pedidos ADD COLUMN cupom TEXT;
+ALTER TABLE pedidos ADD COLUMN pronto_em INTEGER;
+ALTER TABLE pedidos ADD COLUMN chamado_em INTEGER;
+CREATE TABLE promocoes (
+  id TEXT PRIMARY KEY, loja_id TEXT NOT NULL REFERENCES lojas(id) ON DELETE CASCADE, dados TEXT NOT NULL, codigo TEXT,
+  ativo INTEGER NOT NULL DEFAULT 1, usos INTEGER NOT NULL DEFAULT 0, apagada INTEGER NOT NULL DEFAULT 0
+) STRICT;
+CREATE INDEX promocoes_loja ON promocoes(loja_id, apagada);
+CREATE TABLE passos (loja_id TEXT NOT NULL REFERENCES lojas(id) ON DELETE CASCADE, dia TEXT NOT NULL, nome TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (loja_id, dia, nome)) STRICT;
+CREATE TABLE buscas (loja_id TEXT NOT NULL REFERENCES lojas(id) ON DELETE CASCADE, dia TEXT NOT NULL, termo TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (loja_id, dia, termo)) STRICT;
+CREATE INDEX pedidos_pronto ON pedidos(loja_id, pronto_em) WHERE pronto_em IS NOT NULL;
+CREATE INDEX pedidos_criado ON pedidos(loja_id, criado_em);
 `];
 
 export function abrirBanco(caminho: string): Banco {

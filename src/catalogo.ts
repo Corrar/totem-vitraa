@@ -1,29 +1,35 @@
 import { randomUUID } from 'node:crypto';
 import { type Banco, transacao } from './banco.ts';
 import type { LinhaPlanilha } from './csv.ts';
-import { conflito, inteiro, invalido, logico, naoAchei, objeto, opcional, texto } from './http.ts';
+import { conflito, inteiro, invalido, logico, naoAchei, objeto, opcional, texto, umDe } from './http.ts';
+import { type Janela, lerJanelas } from './horario.ts';
 import type { Grupo } from './tipos.ts';
 
 export interface Produto {
   id: string; categoria_id: string | null; externo: string | null; nome: string; descricao: string; preco: number; imagem: string | null;
   codigo: string | null; adicionais: Grupo[]; posicao: number; disponivel: number; ativo: number;
+  foto: string | null; destaque: number; pausado: number; estoque: number | null; etiquetas: string[];
 }
+const COLUNAS = 'id, categoria_id, externo, nome, descricao, preco, imagem, codigo, adicionais, posicao, disponivel, ativo, foto, destaque, pausado, estoque, etiquetas';
+export const ETIQUETAS = ['novo', 'vegetariano', 'vegano', 'sem glúten', 'sem lactose', 'picante'] as const;
+/** Dá para vender agora? O PDV diz `disponivel`; a pausa e a contagem são daqui. */
+export const aVenda = (p: Produto) => !!p.ativo && !!p.disponivel && !p.pausado && p.estoque !== 0;
 export interface CatalogoExterno {
   categorias: { externo: string; nome: string }[];
   produtos: { externo: string; categoria: string | null; nome: string; descricao: string; preco: number; imagem: string | null; codigo: string | null; disponivel: boolean; adicionais: Grupo[] }[];
 }
-type Cru = Omit<Produto, 'adicionais'> & { adicionais: string };
-const abrir = (p: Cru): Produto => ({ ...p, adicionais: JSON.parse(p.adicionais) as Grupo[] });
+type Cru = Omit<Produto, 'adicionais' | 'etiquetas'> & { adicionais: string; etiquetas: string };
+const abrir = (p: Cru): Produto => ({ ...p, adicionais: JSON.parse(p.adicionais) as Grupo[], etiquetas: JSON.parse(p.etiquetas) as string[] });
 
 export function listar(db: Banco, loja: string) {
   return {
-    categorias: db.prepare('SELECT id, nome, posicao FROM categorias WHERE loja_id = ? AND ativo = 1 ORDER BY posicao, rowid').all(loja) as { id: string; nome: string; posicao: number }[],
-    produtos: (db.prepare('SELECT id, categoria_id, externo, nome, descricao, preco, imagem, codigo, adicionais, posicao, disponivel, ativo FROM produtos WHERE loja_id = ? AND ativo = 1 ORDER BY posicao, rowid').all(loja) as unknown as Cru[]).map(abrir),
+    categorias: (db.prepare('SELECT id, nome, posicao, horarios, externo FROM categorias WHERE loja_id = ? AND ativo = 1 ORDER BY posicao, rowid').all(loja) as { id: string; nome: string; posicao: number; horarios: string; externo: string | null }[]).map((c) => ({ ...c, horarios: JSON.parse(c.horarios) as Janela[] })),
+    produtos: (db.prepare(`SELECT ${COLUNAS} FROM produtos WHERE loja_id = ? AND ativo = 1 ORDER BY posicao, rowid`).all(loja) as unknown as Cru[]).map(abrir),
   };
 }
 /** Inclui os apagados: o pedido feito sem internet pode trazer um produto que saiu do cardápio. */
 export function produto(db: Banco, loja: string, id: string): Produto | null {
-  const p = db.prepare('SELECT id, categoria_id, externo, nome, descricao, preco, imagem, codigo, adicionais, posicao, disponivel, ativo FROM produtos WHERE loja_id = ? AND id = ?').get(loja, id) as unknown as Cru | undefined;
+  const p = db.prepare(`SELECT ${COLUNAS} FROM produtos WHERE loja_id = ? AND id = ?`).get(loja, id) as unknown as Cru | undefined;
   return p ? abrir(p) : null;
 }
 
@@ -41,10 +47,19 @@ export function lerGrupos(v: unknown): Grupo[] {
   });
 }
 
+/** O que o lojista muda no totem mesmo quando o produto vem do PDV. */
+const DAQUI = ['destaque', 'pausado', 'estoque', 'etiquetas'];
 export function salvarProduto(db: Banco, loja: string, id: string | null, b: Record<string, unknown>): string {
   const atual = id ? produto(db, loja, id) : null;
   if (id && !atual?.ativo) throw naoAchei('Produto');
-  if (atual?.externo) throw conflito('VEM_DO_PDV', 'Este produto vem do PDV. Mude lá e sincronize.');
+  if (atual?.externo && Object.keys(b).some((k) => !DAQUI.includes(k))) throw conflito('VEM_DO_PDV', 'Este produto vem do PDV. Mude lá e sincronize.');
+  const daqui = {
+    destaque: 'destaque' in b ? logico(b.destaque, 'Destaque') : !!atual?.destaque, pausado: 'pausado' in b ? logico(b.pausado, 'Pausado') : !!atual?.pausado,
+    estoque: 'estoque' in b ? (b.estoque === null ? null : inteiro(b.estoque, 'Quantidade que resta', 0, 1_000_000)) : atual?.estoque ?? null,
+    etiquetas: 'etiquetas' in b ? (() => { if (!Array.isArray(b.etiquetas)) throw invalido('Etiquetas: mande uma lista.'); return [...new Set(b.etiquetas.map((e) => umDe(e, 'Etiqueta', ETIQUETAS)))]; })() : atual?.etiquetas ?? [],
+  };
+  const guardarDaqui = (pid: string) => db.prepare('UPDATE produtos SET destaque=?, pausado=?, estoque=?, etiquetas=? WHERE loja_id=? AND id=?').run(+daqui.destaque, +daqui.pausado, daqui.estoque, JSON.stringify(daqui.etiquetas), loja, pid);
+  if (atual?.externo) { guardarDaqui(atual.id); return atual.id; }
   const tem = (k: string) => k in b || !atual;
   const v = {
     nome: tem('nome') ? texto(b.nome, 'Nome', 120) : atual!.nome,
@@ -63,6 +78,7 @@ export function salvarProduto(db: Banco, loja: string, id: string | null, b: Rec
   const novo = id ?? randomUUID();
   if (atual) db.prepare('UPDATE produtos SET nome=?, descricao=?, preco=?, codigo=?, categoria_id=?, disponivel=?, adicionais=? WHERE loja_id=? AND id=?').run(v.nome, v.descricao, v.preco, v.codigo, v.categoria, +v.disponivel, JSON.stringify(v.adicionais), loja, novo);
   else db.prepare('INSERT INTO produtos (id, loja_id, nome, descricao, preco, codigo, categoria_id, disponivel, adicionais, posicao) VALUES (?,?,?,?,?,?,?,?,?, (SELECT coalesce(max(posicao),0)+1 FROM produtos WHERE loja_id = ?))').run(novo, loja, v.nome, v.descricao, v.preco, v.codigo, v.categoria, +v.disponivel, JSON.stringify(v.adicionais), loja);
+  guardarDaqui(novo);
   return novo;
 }
 
@@ -74,6 +90,11 @@ export function apagarProduto(db: Banco, loja: string, id: string) {
 }
 
 export function salvarCategoria(db: Banco, loja: string, id: string | null, b: Record<string, unknown>): string {
+  if (id && 'horarios' in b) {
+    const h = lerJanelas(b.horarios, 'Horário da categoria');
+    if (!db.prepare('UPDATE categorias SET horarios = ? WHERE loja_id = ? AND id = ? AND ativo = 1').run(JSON.stringify(h), loja, id).changes) throw naoAchei('Categoria');
+    if (!('nome' in b)) return id;
+  }
   const nome = texto(b.nome, 'Nome da categoria', 60);
   if (id) {
     if (!db.prepare('UPDATE categorias SET nome = ? WHERE loja_id = ? AND id = ? AND ativo = 1 AND externo IS NULL').run(nome, loja, id).changes) throw naoAchei('Categoria');

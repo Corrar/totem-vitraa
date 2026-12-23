@@ -53,8 +53,8 @@ export function pedidoAberto(p: Pedido, nomeLoja: string, precoEm: 'reais' | 'ce
   const din = (c: number) => (precoEm === 'centavos' ? c : c / 100);
   return {
     id: p.id, senha: senhaDe(p), loja: nomeLoja, criadoEm: new Date(p.criado_em).toISOString(), consumo: p.consumo, cliente: { nome: p.nome, documento: p.documento },
-    pagamento: { meio: p.pagamento, pago: p.pago_em !== null, pagoEm: p.pago_em === null ? null : new Date(p.pago_em).toISOString() }, total: din(p.total),
-    itens: p.itens.map((i) => ({ id: i.externo ?? i.produtoId, codigo: i.codigo, nome: i.nome, quantidade: i.quantidade, precoUnitario: din(i.precoUnitario), total: din(i.total), opcoes: i.opcoes.map((o) => ({ id: o.id, codigo: o.codigo, nome: o.nome, preco: din(o.preco) })) })),
+    pagamento: { meio: p.pagamento, pago: p.pago_em !== null, pagoEm: p.pago_em === null ? null : new Date(p.pago_em).toISOString() }, subtotal: din(p.total + p.desconto), desconto: din(p.desconto), cupom: p.cupom, total: din(p.total),
+    itens: p.itens.map((i) => ({ id: i.externo ?? i.produtoId, codigo: i.codigo, nome: i.nome, quantidade: i.quantidade, precoUnitario: din(i.precoUnitario), total: din(i.total), ...(i.obs ? { observacao: i.obs } : {}), opcoes: i.opcoes.map((o) => ({ id: o.id, codigo: o.codigo, nome: o.nome, preco: din(o.preco) })) })),
   };
 }
 
