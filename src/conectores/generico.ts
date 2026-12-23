@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto';
 import { lerPreco } from '../csv.ts';
 import type { Cofre } from '../segredos.ts';
 import { FalhaDeSaida, requisitar } from '../saida.ts';
-import { type Pedido, senhaDe } from '../tipos.ts';
+import { type ItemPedido, type Pedido, senhaDe } from '../tipos.ts';
 import type { Conector, ResultadoEnvio } from './tipos.ts';
 
 export const CAMPOS = ['id', 'nome', 'preco', 'categoria', 'descricao', 'imagem', 'codigo', 'disponivel'] as const;
@@ -27,26 +27,39 @@ export function campo(v: unknown, caminho: string): unknown {
   return v;
 }
 
+/** Quanto um modelo já produziu. Lista dentro de lista multiplica: sem teto, um modelo pequeno esgota a memória do servidor. */
+interface Gasto { nos: number; letras: number; exato: boolean }
+const gastar = (g: Gasto, letras: number) => { g.letras += letras; if (++g.nos > 50_000 || g.letras > 1_000_000) throw new Error('O modelo do pedido gera um pedido grande demais.'); };
+
 /** Troca "{{pedido.senha}}" pelo valor. Texto que é só o marcador mantém o tipo (número continua número).
  *  Lista: { "$cada": "pedido.itens", "$como": "item", "$modelo": { … } } */
-export function preencher(modelo: unknown, dados: Record<string, unknown>, nivel = 0): unknown {
+export function preencher(modelo: unknown, dados: Record<string, unknown>, g: Gasto = { nos: 0, letras: 0, exato: false }, nivel = 0): unknown {
   if (nivel > 20) throw new Error('O modelo do pedido tem níveis demais.');
+  const valor = (c: string) => { const v = campo(dados, c); if (v === undefined && g.exato) throw new Error(`o campo “${c}” não existe.`); gastar(g, typeof v === 'object' && v !== null ? JSON.stringify(v).length : String(v ?? '').length); return v; };
   if (typeof modelo === 'string') {
     const so = /^\{\{\s*([\w.]+)\s*\}\}$/.exec(modelo);
-    if (so) return campo(dados, so[1]) ?? null;
-    return modelo.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, c: string) => { const v = campo(dados, c); return v === undefined || v === null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); });
+    if (so) return valor(so[1]) ?? null;
+    gastar(g, modelo.length);
+    return modelo.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, c: string) => { const v = valor(c); return v === undefined || v === null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); });
   }
-  if (Array.isArray(modelo)) return modelo.map((m) => preencher(m, dados, nivel + 1));
+  gastar(g, 1);
+  if (Array.isArray(modelo)) return modelo.map((m) => preencher(m, dados, g, nivel + 1));
   if (typeof modelo === 'object' && modelo !== null) {
     const m = modelo as Record<string, unknown>;
     if (typeof m.$cada === 'string') {
       const lista = campo(dados, m.$cada);
       if (!Array.isArray(lista)) throw new Error(`O modelo do pedido pede a lista “${m.$cada}”, que não existe.`);
-      return lista.map((x) => preencher(m.$modelo, { ...dados, [typeof m.$como === 'string' ? m.$como : 'item']: x }, nivel + 1));
+      return lista.map((x) => preencher(m.$modelo, { ...dados, [typeof m.$como === 'string' ? m.$como : 'item']: x }, g, nivel + 1));
     }
-    return Object.fromEntries(Object.entries(m).map(([k, v]) => [k, preencher(v, dados, nivel + 1)]));
+    return Object.fromEntries(Object.entries(m).map(([k, v]) => { gastar(g, k.length); return [k, preencher(v, dados, g, nivel + 1)]; }));
   }
   return modelo;
+}
+/** Preenche com um pedido de mentira que tem tudo: campo escrito errado aparece ao salvar, e não na primeira venda. */
+export function conferirModelo(modelo: unknown) {
+  const item: ItemPedido = { produtoId: 'p', externo: 'p', codigo: '789', nome: 'Produto', quantidade: 1, precoUnitario: 100, total: 100, obs: 'sem gelo', opcoes: [{ id: 'o', nome: 'Opção', preco: 0, codigo: null }] };
+  const p = { id: 'x', letra: 'A', numero: 1, criado_em: 0, consumo: 'aqui', nome: 'Ana', documento: null, pagamento: 'caixa', pago_em: null, total: 100, desconto: 0, cupom: null, itens: [item] } as unknown as Pedido;
+  preencher(modelo, { pedido: pedidoAberto(p, 'Loja', 'reais') }, { nos: 0, letras: 0, exato: true });
 }
 
 export function pedidoAberto(p: Pedido, nomeLoja: string, precoEm: 'reais' | 'centavos') {
@@ -58,6 +71,8 @@ export function pedidoAberto(p: Pedido, nomeLoja: string, precoEm: 'reais' | 'ce
   };
 }
 
+/** Em API, "12.500" é doze e cinquenta com três casas, e não doze mil e quinhentos como numa planilha. */
+const emTexto = (t: string) => (/^\d+\.\d+$/.test(t) ? Math.round(Number(t) * 100) : lerPreco(t));
 const falso = (v: unknown) => v === false || v === 0 || (typeof v === 'string' && /^(0|n|nao|não|false|inativo)$/i.test(v.trim()));
 
 export function generico(c: ConfigGenerico, cofre: Cofre, permitirLocal: boolean): Conector {
@@ -79,7 +94,7 @@ export function generico(c: ConfigGenerico, cofre: Cofre, permitirLocal: boolean
         const produtos = lista.map((x, i) => {
           const externo = txt(de(x, 'id'), 120), nome = txt(de(x, 'nome'), 120), bruto = de(x, 'preco'), categoria = txt(de(x, 'categoria'), 60) || null, imagem = txt(de(x, 'imagem'), 1000);
           const num = typeof bruto === 'number' ? bruto : null;
-          const preco = c.precoEm === 'centavos' ? (num ?? (/^\d+$/.test(txt(bruto, 20)) ? Number(bruto) : null)) : num !== null ? Math.round(num * 100) : lerPreco(txt(bruto, 30));
+          const preco = c.precoEm === 'centavos' ? (num ?? (/^\d+$/.test(txt(bruto, 20)) ? Number(bruto) : null)) : num !== null ? Math.round(num * 100) : emTexto(txt(bruto, 30));
           if (!externo || !nome || preco === null || !Number.isInteger(preco) || preco < 0 || preco > 99_999_999) throw new Error(`O produto ${i + 1} da lista veio sem ${!externo ? 'identificador' : !nome ? 'nome' : 'preço válido'}. Confira a correspondência dos campos.`);
           if (vistos.has(externo)) throw new Error(`O identificador ${externo} aparece em dois produtos.`);
           vistos.add(externo);
@@ -102,6 +117,8 @@ export function generico(c: ConfigGenerico, cofre: Cofre, permitirLocal: boolean
             return { tipo: 'enviado', numero: typeof numero === 'string' || typeof numero === 'number' ? String(numero).slice(0, 60) : null };
           }
           if (r.status === 429 || r.status === 503) return { tipo: 'tentar', erro: `O PDV está ocupado (${r.status}).` };
+          // Redirecionou ou demorou: o pedido pode ter entrado antes disso.
+          if (r.status < 400 || r.status === 408) return { tipo: 'incerto', erro: r.status === 408 ? 'O PDV demorou demais (408). Confira se o pedido entrou.' : `O PDV respondeu com um redirecionamento (${r.status}). Confira se o pedido entrou e use o endereço final.` };
           if (r.status >= 500) return { tipo: 'incerto', erro: `O PDV respondeu com erro ${r.status}.` };
           return { tipo: 'recusado', erro: r.status === 401 || r.status === 403 ? 'O PDV recusou a chave de acesso.' : `O PDV recusou o pedido (${r.status}): ${r.texto.replace(/\s+/g, ' ').slice(0, 200)}` };
         } catch (e) {

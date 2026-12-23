@@ -6,6 +6,7 @@ import type { Eventos } from './eventos.ts';
 import { conflito, Erro, inteiro, invalido, naoAchei, objeto, opcional, texto, umDe } from './http.ts';
 import type { Loja, Lojas } from './lojas.ts';
 import { dentro } from './horario.ts';
+import { RecusaPix } from './pix.ts';
 import * as promocoes from './promocoes.ts';
 import { type EstadoPedido, type ItemPedido, type Pedido, reais, senhaDe } from './tipos.ts';
 
@@ -46,6 +47,8 @@ export class Pedidos {
   listar(loja: string, dia: string): Pedido[] { return this.db.prepare('SELECT * FROM pedidos WHERE loja_id = ? AND dia = ? ORDER BY criado_em DESC, rowid DESC LIMIT 1000').all(loja, dia).map((x) => this.abrir(x)!); }
   /** Falha de outro dia não pode sumir só porque virou a meia-noite. */
   comProblema(loja: string): Pedido[] { return this.db.prepare(`SELECT * FROM pedidos WHERE loja_id = ? AND envio IN ('falhou','incerto') AND estado <> 'cancelado' ORDER BY criado_em DESC LIMIT 200`).all(loja).map((x) => this.abrir(x)!); }
+  /** Virou a meia-noite com pedido na cozinha: ele continua na lista até alguém fechar. */
+  deOntem(loja: string, dia: string): Pedido[] { return this.db.prepare(`SELECT * FROM pedidos WHERE loja_id = ? AND estado = 'confirmado' AND dia < ? AND criado_em > ? ORDER BY criado_em DESC LIMIT 200`).all(loja, dia, Date.now() - 6 * 3_600_000).map((x) => this.abrir(x)!); }
   ultimoNumero(a: Aparelho, dia: string): number { return (this.db.prepare('SELECT coalesce(max(numero), 0) n FROM pedidos WHERE loja_id = ? AND letra = ? AND dia = ?').get(a.loja_id, a.letra, dia) as { n: number }).n; }
   private avisar(p: Pick<Pedido, 'id' | 'loja_id' | 'aparelho_id'>, novo = false) {
     this.eventos.avisar(`loja:${p.loja_id}`, 'pedido', { id: p.id, novo });
@@ -125,11 +128,12 @@ export class Pedidos {
       if (!semInternet) throw conflito('PRECO_MUDOU', 'Um preço mudou agora há pouco. Confira a sacola de novo.');
       avisos.push(`O cliente viu ${reais(totalVisto)}; pelos preços de agora dá ${reais(total)}.`);
     }
-    if (pagamento === 'caixa' && !loja.config.caixa && !semInternet) throw conflito('SEM_CAIXA', 'Esta loja só recebe por Pix no totem.');
+    // Cupom que cobre tudo: não há o que pagar, então a falta do caixa não impede de concluir.
+    if (pagamento === 'caixa' && total > 0 && !loja.config.caixa && !semInternet) throw conflito('SEM_CAIXA', 'Esta loja só recebe por Pix no totem.');
     const meio = pagamento === 'pix' ? this.lojas.meioPix(loja) : null;
     if (pagamento === 'pix') {
       if (!meio) throw conflito('SEM_PIX', 'O Pix não está disponível agora. Pague no caixa.');
-      if (total <= 0) throw conflito('SEM_PIX', 'Não há nada a pagar: escolha retirar no caixa.');
+      if (total <= 0) throw conflito('SEM_PIX', 'Não há nada a pagar: toque em Concluir.');
       if (meio.pedeDocumento && !documento) throw conflito('PEDE_DOCUMENTO', 'Para pagar por Pix, informe o CPF.');
     }
     const dia = this.diaDe(feito);
@@ -142,12 +146,12 @@ export class Pedidos {
       const pedido = b.numero === undefined ? 0 : inteiro(b.numero, 'Número', 1, 99_999);
       const numero = semInternet && pedido ? pedido : Math.max(pedido, ultimo + 1);
       if (semInternet && this.db.prepare('SELECT 1 FROM pedidos WHERE loja_id = ? AND letra = ? AND dia = ? AND numero = ?').get(a.loja_id, a.letra, dia, numero)) avisos.push('Esta senha saiu para dois pedidos. Confira pelos itens.');
-      this.db.prepare(`INSERT INTO pedidos (id, loja_id, aparelho_id, letra, numero, dia, consumo, nome, documento, itens, total, pagamento, estado, pix_expira, sem_internet, avisos, criado_em, desconto, cupom_id, cupom, envio)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, a.loja_id, a.id, a.letra, numero, dia, consumo, nome, documento, JSON.stringify(itens), total, pagamento,
-        meio ? 'aguardando_pagamento' : 'confirmado', meio ? agora + this.lojas.cfg.pixMinutos * 60_000 : null, +semInternet, JSON.stringify(avisos), feito, cupom?.desconto ?? 0, cupom?.id ?? null, cupom?.codigo ?? null, meio ? 'aguardando' : envia ? 'pendente' : 'dispensado');
-      // Daqui para baixo é na mesma transação: dois totens não vendem a última unidade nem o último cupom.
-      if (cupom && !this.db.prepare(`UPDATE promocoes SET usos = usos + 1 WHERE id = ? AND (json_extract(dados, '$.limite') IS NULL OR usos < json_extract(dados, '$.limite'))`).run(cupom.id).changes && !semInternet) throw conflito('CUPOM_INVALIDO', 'Este cupom já foi usado até o limite.');
       baixou = this.baixar(a.loja_id, itens);
+      this.db.prepare(`INSERT INTO pedidos (id, loja_id, aparelho_id, letra, numero, dia, consumo, nome, documento, itens, total, pagamento, estado, pix_expira, sem_internet, avisos, criado_em, desconto, cupom_id, cupom, envio, pago_em)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, a.loja_id, a.id, a.letra, numero, dia, consumo, nome, documento, JSON.stringify(itens), total, pagamento,
+        meio ? 'aguardando_pagamento' : 'confirmado', meio ? agora + this.lojas.cfg.pixMinutos * 60_000 : null, +semInternet, JSON.stringify(avisos), feito, cupom?.desconto ?? 0, cupom?.id ?? null, cupom?.codigo ?? null, meio ? 'aguardando' : envia ? 'pendente' : 'dispensado', total === 0 ? feito : null);
+      // Estoque, pedido e cupom são uma transação só: dois totens não vendem a última unidade nem o último cupom.
+      if (cupom && !this.db.prepare(`UPDATE promocoes SET usos = usos + 1 WHERE id = ? AND (json_extract(dados, '$.limite') IS NULL OR usos < json_extract(dados, '$.limite'))`).run(cupom.id).changes && !semInternet) throw conflito('CUPOM_INVALIDO', 'Este cupom já foi usado até o limite.');
       return true;
     });
     if (baixou) this.lojas.avisarTotens(a.loja_id);
@@ -159,13 +163,28 @@ export class Pedidos {
     return this.paraTotem(this.ler(id)!);
   }
 
-  /** Desconta do que resta. Devolve se algum produto passou a merecer aviso na tela (poucos ou nenhum). */
-  private baixar(loja: string, itens: ItemPedido[], sinal: 1 | -1 = 1): boolean {
+  /** Desconta do que resta e anota em cada item quanto saiu. Devolve se algum produto passou a merecer aviso na tela (poucos ou nenhum). */
+  private baixar(loja: string, itens: ItemPedido[]): boolean {
     let avisa = false;
     for (const i of itens) {
-      const r = this.db.prepare('UPDATE produtos SET estoque = max(0, estoque - ?) WHERE loja_id = ? AND id = ? AND estoque IS NOT NULL RETURNING estoque').get(i.quantidade * sinal, loja, i.produtoId) as { estoque: number } | undefined;
-      if (r && r.estoque <= 5 + i.quantidade) avisa = true;
+      const p = this.db.prepare('SELECT estoque FROM produtos WHERE loja_id = ? AND id = ?').get(loja, i.produtoId) as { estoque: number | null } | undefined;
+      i.baixado = Math.min(p?.estoque ?? 0, i.quantidade);
+      if (!p || p.estoque === null) continue;
+      this.db.prepare('UPDATE produtos SET estoque = ? WHERE loja_id = ? AND id = ?').run(p.estoque - i.baixado, loja, i.produtoId);
+      if (p.estoque - i.baixado <= 5) avisa = true;
     }
+    return avisa;
+  }
+  /** Devolve o que o pedido tinha reservado, uma vez só: as unidades que saíram mesmo e o uso do cupom. */
+  private devolver(p: Pedido): boolean {
+    if (!this.db.prepare('UPDATE pedidos SET devolvido = 1 WHERE id = ? AND devolvido = 0').run(p.id).changes) return false;
+    let avisa = false;
+    for (const i of p.itens) {
+      const n = i.baixado ?? i.quantidade;
+      const r = n ? this.db.prepare('UPDATE produtos SET estoque = estoque + ? WHERE loja_id = ? AND id = ? AND estoque IS NOT NULL RETURNING estoque').get(n, p.loja_id, i.produtoId) as { estoque: number } | undefined : undefined;
+      if (r && r.estoque - n <= 5) avisa = true;
+    }
+    if (p.cupom_id) this.db.prepare('UPDATE promocoes SET usos = max(0, usos - 1) WHERE id = ?').run(p.cupom_id);
     return avisa;
   }
   /** Loja fechada ou item esgotado no PDV: melhor o cliente saber agora do que na fila do caixa. */
@@ -183,13 +202,20 @@ export class Pedidos {
     const p = this.ler(id)!;
     if (p.estado !== 'aguardando_pagamento') return;
     // A origem fica gravada antes: se o processo cair aqui, a conferência sabe onde procurar.
-    this.db.prepare('UPDATE pedidos SET pix = ? WHERE id = ?').run(JSON.stringify({ origem: meio.origem }), id);
+    this.db.prepare('UPDATE pedidos SET pix = ? WHERE id = ?').run(JSON.stringify({ origem: meio.origem, conta: meio.conta }), id);
     try {
       const r = await meio.criar(p);
-      this.db.prepare('UPDATE pedidos SET pix = ?, numero_externo = ? WHERE id = ?').run(JSON.stringify({ origem: meio.origem, idExterno: r.idExterno, copiaECola: r.copiaECola }), r.numeroExterno ?? null, id);
+      this.db.prepare('UPDATE pedidos SET pix = ?, numero_externo = ? WHERE id = ?').run(JSON.stringify({ origem: meio.origem, conta: meio.conta, idExterno: r.idExterno, copiaECola: r.copiaECola }), r.numeroExterno ?? null, id);
     } catch (e) {
       this.db.prepare('UPDATE pedidos SET erro = ? WHERE id = ?').run((e as Error).message, id);
-      this.mudar(id, ['aguardando_pagamento'], 'cancelando');
+      // O QR não chegou a aparecer, então ninguém vai pagar: a reserva volta já, sem esperar a conferência.
+      if (e instanceof RecusaPix) this.mudar(id, ['aguardando_pagamento'], 'cancelado');
+      else {
+        if (transacao(this.db, () => this.devolver(p))) this.lojas.avisarTotens(p.loja_id);
+        this.mudar(id, ['aguardando_pagamento'], 'cancelando');
+        // O pedido pode ter nascido no PDV: sai de lá logo, antes de alguém preparar.
+        void this.conferirPix(id).catch(() => undefined);
+      }
       if (e instanceof Erro) { if (e.codigo === 'PRECO_MUDOU' || e.codigo === 'PEDIDO_RECUSADO') void this.lojas.sincronizar(p.loja_id).catch(() => undefined); throw e; }
       throw new Erro(502, 'PIX_INDISPONIVEL', 'O Pix não está disponível agora. Tente de novo ou pague no caixa.');
     }
@@ -231,8 +257,7 @@ export class Pedidos {
   private mudar(id: string, de: EstadoPedido[], para: EstadoPedido): boolean {
     let voltou = false;
     const n = transacao(this.db, () => { const n = this.db.prepare(`UPDATE pedidos SET estado = ?${para === 'cancelado' ? `, envio = CASE WHEN envio IN ('aguardando','pendente') THEN 'dispensado' ELSE envio END` : ''} WHERE id = ? AND estado IN (${de.map(() => '?').join(',')})`).run(para, id, ...de).changes;
-      // Cancelado devolve o que tinha reservado: as unidades e o uso do cupom.
-      if (n && para === 'cancelado') { const p = this.ler(id)!; voltou = this.baixar(p.loja_id, p.itens, -1); if (p.cupom_id) this.db.prepare('UPDATE promocoes SET usos = max(0, usos - 1) WHERE id = ?').run(p.cupom_id); }
+      if (n && para === 'cancelado') voltou = this.devolver(this.ler(id)!);
       return n; });
     if (n) { const p = this.ler(id)!; this.avisar(p); if (voltou) this.lojas.avisarTotens(p.loja_id); }
     return n > 0;
@@ -246,9 +271,11 @@ export class Pedidos {
       if (p.estado === 'aguardando_pagamento' && (p.pix_expira! <= agora || !p.pix?.copiaECola)) { this.mudar(id, ['aguardando_pagamento'], 'cancelando'); p = this.ler(id)!; }
       if (p.estado !== 'aguardando_pagamento' && p.estado !== 'cancelando') return;
       const l = this.lojas.obter(p.loja_id);
-      const meio = p.pix ? this.lojas.meioPix(l, p.pix.origem) : null;
-      const desistiu = !meio && p.pix ? 'O Pix foi desligado antes de eu conferir este pagamento. Veja no extrato se ele entrou.' : agora - p.criado_em > 2 * DIA_MS ? 'Não consegui conferir se este Pix foi pago. Veja no extrato.' : null;
-      if (!meio || desistiu) { if (desistiu) this.anotar(id, desistiu); this.mudar(id, ['aguardando_pagamento', 'cancelando'], 'cancelado'); return; }
+      let meio = p.pix ? this.lojas.meioPix(l, p.pix.origem) : null;
+      const visto = Boolean(p.pix?.copiaECola);
+      if (meio && p.pix?.conta && p.pix.conta !== meio.conta) meio = null;
+      const desistiu = !meio && visto ? 'A conta do Pix mudou antes de eu conferir este pagamento. Veja no extrato da conta antiga se ele entrou.' : agora - p.criado_em > 2 * DIA_MS ? 'Não consegui conferir se este Pix foi pago. Veja no extrato.' : null;
+      if (!meio || desistiu) { if (desistiu && visto) this.anotar(id, desistiu); this.mudar(id, ['aguardando_pagamento', 'cancelando'], 'cancelado'); return; }
       const antes = JSON.stringify(p.pix);
       let s: SituacaoPix = p.estado === 'cancelando' ? await meio.cancelar(p) : await meio.consultar(p);
       if (JSON.stringify(p.pix) !== antes) this.db.prepare('UPDATE pedidos SET pix = ? WHERE id = ?').run(JSON.stringify(p.pix), id);
@@ -260,6 +287,7 @@ export class Pedidos {
   }
   private pago(id: string, envia: boolean) {
     const p = this.ler(id)!;
+    if (p.devolvido) transacao(this.db, () => { this.baixar(p.loja_id, p.itens); this.db.prepare('UPDATE pedidos SET devolvido = 0, itens = ? WHERE id = ?').run(JSON.stringify(p.itens), id); if (p.cupom_id) this.db.prepare('UPDATE promocoes SET usos = usos + 1 WHERE id = ?').run(p.cupom_id); });
     const envio = p.pix?.origem === 'conector' ? 'enviado' : envia ? 'pendente' : 'dispensado';
     const n = this.db.prepare(`UPDATE pedidos SET estado = 'confirmado', pago_em = ?, envio = ?, erro = NULL WHERE id = ? AND estado IN ('aguardando_pagamento','cancelando')`).run(Date.now(), envio, id).changes;
     if (!n) return;
@@ -343,6 +371,7 @@ export class Pedidos {
     if (acao === 'cancelar') {
       if (p.envio === 'enviando') throw conflito('ENVIANDO', 'O pedido está indo para o PDV agora. Tente de novo em instantes.');
       if (!this.mudar(id, ['confirmado'], 'cancelado')) throw conflito('ESTADO', 'Só dá para cancelar um pedido confirmado.');
+      if (p.envio === 'enviado' || p.envio === 'incerto') { this.anotar(id, `Cancelado só no totem. ${p.envio === 'enviado' ? `Ele já estava no PDV${p.numero_externo ? ` (nº ${p.numero_externo})` : ''}` : 'Ele pode ter chegado ao PDV'}: cancele lá também.`); this.avisar(p); }
       return;
     }
     if (p.envio !== 'falhou' && p.envio !== 'incerto') throw conflito('ESTADO', 'Este pedido não está parado.');

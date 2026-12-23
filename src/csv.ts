@@ -2,6 +2,8 @@ import { invalido } from './http.ts';
 
 export interface LinhaPlanilha { linha: number; nome: string; preco: number; categoria: string | null; codigo: string | null; descricao: string }
 
+export interface ProblemaPlanilha { linha: number; motivo: string; nome?: string; codigo?: string }
+
 const simples = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const COLUNAS: Record<string, string[]> = {
   nome: ['nome', 'produto', 'nomedoproduto', 'item', 'descricaodoproduto'], preco: ['preco', 'valor', 'precodevenda', 'precovenda', 'valorvenda', 'valordevenda', 'precounitario', 'vlvenda'],
@@ -34,7 +36,7 @@ function separar(texto: string, sep: string): string[][] {
 }
 
 /** Planilha exportada do Excel, do LibreOffice ou do PDV: UTF-8 ou Windows-1252, com `;`, `,` ou tab. */
-export function lerPlanilha(bytes: Buffer): { linhas: LinhaPlanilha[]; problemas: { linha: number; motivo: string }[] } {
+export function lerPlanilha(bytes: Buffer): { linhas: LinhaPlanilha[]; problemas: ProblemaPlanilha[] } {
   if (bytes.subarray(0, 2).toString('latin1') === 'PK') throw invalido('Este arquivo é do Excel (.xlsx). Salve como CSV e envie de novo.');
   let texto: string;
   try { texto = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { texto = new TextDecoder('windows-1252').decode(bytes); }
@@ -47,16 +49,16 @@ export function lerPlanilha(bytes: Buffer): { linhas: LinhaPlanilha[]; problemas
   // PDV que chama o nome do produto de "Descrição" e não tem coluna "Nome".
   if (onde.nome < 0 && onde.descricao >= 0) { onde.nome = onde.descricao; onde.descricao = -1; }
   if (onde.nome < 0 || onde.preco < 0) throw invalido('A primeira linha da planilha precisa ter as colunas Nome e Preço. Também leio Categoria, Código de barras e Descrição.');
-  const linhas: LinhaPlanilha[] = []; const problemas: { linha: number; motivo: string }[] = []; const codigos = new Set<string>();
+  const linhas: LinhaPlanilha[] = []; const problemas: ProblemaPlanilha[] = []; const codigos = new Set<string>();
   resto.forEach((campos, i) => {
     const linha = i + 2;
     if (campos.every((c) => !c.trim())) return;
     const de = (k: string) => (onde[k] >= 0 ? (campos[onde[k]] ?? '').trim() : '');
     const nome = de('nome'), preco = lerPreco(de('preco')), codigo = de('codigo') || null;
-    const motivo = !nome ? 'sem nome' : nome.length > 120 ? 'nome com mais de 120 letras' : preco === null ? `preço inválido: “${de('preco')}”`
+    const motivo = !nome ? 'sem nome' : nome.length > 120 ? 'nome com mais de 120 letras' : preco === null ? `preço inválido: “${de('preco')}”` : preco > 99_999_999 ? `preço alto demais: “${de('preco')}”`
       : codigo && /^\d(?:[.,]\d+)?e\+?\d+$/i.test(codigo) ? `o Excel estragou o código de barras (“${codigo}”): formate a coluna como Texto e exporte de novo`
         : codigo && codigo.length > 40 ? 'código com mais de 40 caracteres' : codigo && codigos.has(codigo) ? `código ${codigo} repetido na planilha` : null;
-    if (motivo) { problemas.push({ linha, motivo }); return; }
+    if (motivo) { problemas.push({ linha, motivo, nome: nome || undefined, codigo: codigo ?? undefined }); return; }
     if (codigo) codigos.add(codigo);
     linhas.push({ linha, nome, preco: preco!, categoria: de('categoria').slice(0, 60) || null, codigo, descricao: de('descricao').slice(0, 300) });
   });

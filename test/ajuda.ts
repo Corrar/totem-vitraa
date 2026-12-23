@@ -53,3 +53,5 @@ export async function pdv(responder: (r: { metodo: string; caminho: string; corp
 }
 export const uuid = () => randomUUID();
 export async function ate(f: () => Promise<boolean> | boolean, ms = 5_000) { const fim = Date.now() + ms; while (Date.now() < fim) { if (await f()) return; await new Promise((ok) => setTimeout(ok, 25)); } throw new Error('não aconteceu a tempo'); }
+/** A conferência do Pix espera uns segundos entre uma e outra; o teste não. */
+export const esquecerConferencia = (app: App) => (app.pedidos as unknown as { conferidos: Map<string, number> }).conferidos.clear();

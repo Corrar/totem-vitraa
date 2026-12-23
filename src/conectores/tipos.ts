@@ -13,7 +13,7 @@ export type ResultadoEnvio =
 export interface PixCriado { copiaECola: string; idExterno?: string; numeroExterno?: string }
 export type SituacaoPix = 'pendente' | 'pago' | 'cancelado';
 export interface MeioPix {
-  origem: 'mercadopago' | 'conector'; pedeDocumento: boolean;
+  origem: 'mercadopago' | 'conector'; /** De quem é a cobrança. */ conta?: string; pedeDocumento: boolean;
   criar(p: Pedido): Promise<PixCriado>;
   consultar(p: Pedido): Promise<SituacaoPix>;
   /** Devolve como ficou de verdade: pode ter sido pago um instante antes. */
@@ -25,5 +25,5 @@ export interface Conector {
   idempotente: boolean;
   importar?(): Promise<Importacao>;
   enviar?(p: Pedido, nomeLoja: string): Promise<ResultadoEnvio>;
-  pix?: Omit<MeioPix, 'pedeDocumento'>;
+  pix?: Omit<MeioPix, 'pedeDocumento' | 'conta'>;
 }

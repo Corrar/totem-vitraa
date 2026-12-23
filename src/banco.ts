@@ -65,6 +65,9 @@ CREATE TABLE passos (loja_id TEXT NOT NULL REFERENCES lojas(id) ON DELETE CASCAD
 CREATE TABLE buscas (loja_id TEXT NOT NULL REFERENCES lojas(id) ON DELETE CASCADE, dia TEXT NOT NULL, termo TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (loja_id, dia, termo)) STRICT;
 CREATE INDEX pedidos_pronto ON pedidos(loja_id, pronto_em) WHERE pronto_em IS NOT NULL;
 CREATE INDEX pedidos_criado ON pedidos(loja_id, criado_em);
+`, `
+ALTER TABLE pedidos ADD COLUMN devolvido INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE produtos ADD COLUMN guardado INTEGER NOT NULL DEFAULT 0;
 `];
 
 export function abrirBanco(caminho: string): Banco {

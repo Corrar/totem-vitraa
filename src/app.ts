@@ -99,9 +99,14 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
   rotas.em('GET', '/api/painel/inicio', () => ({ primeiraVez: !db.prepare('SELECT 1 FROM lojas LIMIT 1').get() }));
 
   // ── Painel ──
+  /** O PDV não recebe o pedido sozinho: quem está no caixa lê os códigos. */
+  const codigosNoCupom = (l: Loja) => l.conector.tipo === 'cupom' || !lojas.conector(l).enviar;
+  /** O Modufy só vende o que está no cardápio dele. */
+  const soDoPdv = (l: Loja) => l.conector.tipo === 'modufy';
+  const semCadastro = (l: Loja) => { if (soDoPdv(l)) throw new Erro(409, 'VEM_DO_PDV', 'Com o Modufy ligado, os produtos vêm todos de lá. Cadastre no Modufy e sincronize.'); };
   const verLoja = (l: Loja) => {
     const con = lojas.conector(l); const meio = lojas.meioPix(l);
-    return { nome: l.nome, email: l.email, config: l.config, conector: lojas.verConector(l), sincronia: l.sincronia, importa: !!con.importar, envia: !!con.enviar, pixDoPdv: !!con.pix, pix: l.pix && { conta: l.pix.conta, teste: l.pix.teste }, pixAtivo: meio !== null, aceitaPromocao: lojas.aceitaPromocao(l), aberta: lojas.aberta(l), redeLocal: cfg.permitirRedeLocal, hoje: pedidos.diaDe(Date.now()) };
+    return { nome: l.nome, email: l.email, config: l.config, conector: lojas.verConector(l), sincronia: l.sincronia, importa: !!con.importar, envia: !!con.enviar, pixDoPdv: !!con.pix, pix: l.pix && { conta: l.pix.conta, teste: l.pix.teste }, pixAtivo: meio !== null, aceitaPromocao: lojas.aceitaPromocao(l), aberta: lojas.aberta(l), codigosNoCupom: codigosNoCupom(l), soDoPdv: soDoPdv(l), redeLocal: cfg.permitirRedeLocal, hoje: pedidos.diaDe(Date.now()) };
   };
   painel('GET', '/loja', (_c, l) => verLoja(l));
   painel('PATCH', '/loja', async (c, l) => { const b = await c.corpo(); lojas.salvarConfig(lojas.obter(l.id), b); return verLoja(lojas.obter(l.id)); });
@@ -129,13 +134,12 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
 
   painel('GET', '/catalogo', (_c, l) => { const x = catalogo.listar(db, l.id); return { ...x, produtos: x.produtos.map((p) => ({ ...p, imagem: p.foto ?? p.imagem })), etiquetas: catalogo.ETIQUETAS }; });
   const mudouCatalogo = (l: Loja) => lojas.avisarTotens(l.id);
-  painel('POST', '/produtos', async (c, l) => { const id = catalogo.salvarProduto(db, l.id, null, await c.corpo()); mudouCatalogo(l); return { id }; });
+  painel('POST', '/produtos', async (c, l) => { semCadastro(l); const id = catalogo.salvarProduto(db, l.id, null, await c.corpo()); mudouCatalogo(l); return { id }; });
   painel('PATCH', '/produtos/:id', async (c, l) => { catalogo.salvarProduto(db, l.id, c.params.id, await c.corpo()); mudouCatalogo(l); return { ok: true }; });
   painel('DELETE', '/produtos/:id', (c, l) => { catalogo.apagarProduto(db, l.id, c.params.id); mudouCatalogo(l); return { ok: true }; });
   painel('PUT', '/produtos/:id/imagem', async (c, l) => {
     const p = catalogo.produto(db, l.id, c.params.id);
     if (!p?.ativo) throw naoAchei('Produto');
-    
     const imagem = await guardarImagem(c);
     db.prepare('UPDATE produtos SET foto = ? WHERE loja_id = ? AND id = ?').run(imagem, l.id, p.id); mudouCatalogo(l);
     return { imagem };
@@ -146,16 +150,20 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
   painel('DELETE', '/categorias/:id', (c, l) => { catalogo.apagarCategoria(db, l.id, c.params.id); mudouCatalogo(l); return { ok: true }; });
   /** Sem `aplicar=1`, só confere: o lojista vê o que vai mudar antes. */
   painel('POST', '/planilha', async (c, l) => {
+    semCadastro(l);
     const { linhas, problemas } = lerPlanilha(await c.bytes(5 * 1024 * 1024));
-    if (c.busca.get('aplicar') !== '1') return { total: linhas.length, problemas: problemas.slice(0, 50), quantosProblemas: problemas.length, amostra: linhas.slice(0, 5) };
-    const r = catalogo.importarPlanilha(db, l.id, linhas, c.busca.get('desativarFora') === '1'); mudouCatalogo(l);
-    return { ...r, quantosProblemas: problemas.length };
+    if (c.busca.get('aplicar') !== '1') {
+      const x = catalogo.planejar(db, l.id, linhas, problemas);
+      return { total: x.destino.size, novos: x.novos, alterados: x.alterados, problemas: x.problemas.slice(0, 50), quantosProblemas: x.problemas.length, amostra: linhas.slice(0, 5), sairiam: { quantos: x.saem.length, nomes: x.saem.slice(0, 20).map((p) => p.nome) } };
+    }
+    const r = catalogo.importarPlanilha(db, l.id, linhas, problemas, c.busca.get('desativarFora') === '1'); mudouCatalogo(l);
+    return r;
   });
 
   painel('PUT', '/conector', async (c, l) => { limites.testar.usar(l.id); const b = await c.corpo(); const s = await lojas.trocarConector(l, lojas.lerConector(l, b)); return { sincronia: s }; });
   painel('POST', '/conector/sincronizar', async (_c, l) => { limites.testar.usar(l.id); const s = await lojas.sincronizar(l.id); if (s.erro) throw new Erro(422, 'PDV_NAO_RESPONDEU', s.erro); return { sincronia: s }; });
   painel('PUT', '/pix', async (c, l) => { limites.testar.usar(l.id); const t = texto((await c.corpo()).token, 'Access Token', 300, 20); if (!/^[\x21-\x7e]+$/.test(t)) throw invalido('Access Token inválido.'); await lojas.conectarPix(l, t); return { ok: true }; });
-  painel('DELETE', '/pix', (_c, l) => { lojas.desconectarPix(l); return { ok: true }; });
+  painel('DELETE', '/pix', async (_c, l) => { await lojas.desconectarPix(l); return { ok: true }; });
 
   painel('GET', '/aparelhos', (_c, l) => ({ aparelhos: db.prepare('SELECT id, nome, letra, imprime, tipo, visto_em AS vistoEm, criado_em AS criadoEm FROM aparelhos WHERE loja_id = ? AND revogado_em IS NULL ORDER BY letra').all(l.id), agora: Date.now() }));
   painel('POST', '/aparelhos', async (c, l) => {
@@ -194,11 +202,11 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
   painel('GET', '/alertas', (_c, l) => ({ alertas: inteligencia.alertas(db, l.id, { aberto: lojas.aberta(l), erroPdv: l.sincronia.erro ?? null }) }));
 
   painel('GET', '/pedidos', (c, l) => {
-    const dia = c.busca.get('dia') ?? pedidos.diaDe(Date.now());
+    const hoje = pedidos.diaDe(Date.now()); const dia = c.busca.get('dia') ?? hoje;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) throw invalido('Dia: use AAAA-MM-DD.');
     const nomes = new Map((db.prepare('SELECT id, nome FROM aparelhos WHERE loja_id = ?').all(l.id) as { id: string; nome: string }[]).map((a) => [a.id, a.nome]));
     const ver = (x: ReturnType<Pedidos['listar']>) => x.map((p) => pedidos.paraPainel(p, nomes));
-    return { dia, pedidos: ver(pedidos.listar(l.id, dia)), problemas: ver(pedidos.comProblema(l.id)) };
+    return { dia, hoje, pedidos: ver([...pedidos.listar(l.id, dia), ...(dia === hoje ? pedidos.deOntem(l.id, hoje) : [])]), problemas: ver(pedidos.comProblema(l.id)) };
   });
   painel('POST', '/pedidos/:id/:acao', (c, l) => { pedidos.agir(l.id, c.params.id, umDe(c.params.acao, 'Ação', ['concluir', 'cancelar', 'reenviar', 'ja-esta-no-pdv', 'receber', 'pronto'] as const)); return { ok: true }; });
 
@@ -234,7 +242,7 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
     const produtos = cat.produtos.filter((p) => !p.categoria_id || naHora.has(p.categoria_id)); const usadas = new Set(produtos.map((p) => p.categoria_id)); const ativos = new Set(produtos.map((p) => p.id));
     return {
       versao, aparelho: { nome: a.nome, letra: a.letra, imprime: !!a.imprime }, dia, fuso: cfg.fuso, ultimoNumero: pedidos.ultimoNumero(a, dia),
-      loja: { nome: l.nome, ...l.config, aberto: lojas.aberta(l), cupons: lojas.aceitaPromocao(l) && promocoes.listar(db, l.id).some((p) => p.tipo === 'cupom' && p.ativo), espera: l.config.mostrarEspera ? inteligencia.espera(db, l.id) : null, pix: meio !== null, pedeDocumento: meio?.pedeDocumento ?? false, codigosNoCupom: l.conector.tipo === 'cupom' || !lojas.conector(l).enviar },
+      loja: { nome: l.nome, ...l.config, aberto: lojas.aberta(l), abertoPdv: l.sincronia.aberto !== false, cupons: lojas.aceitaPromocao(l) && promocoes.listar(db, l.id).some((p) => p.tipo === 'cupom' && p.ativo), espera: l.config.mostrarEspera ? inteligencia.espera(db, l.id) : null, pix: meio !== null, pedeDocumento: meio?.pedeDocumento ?? false, codigosNoCupom: codigosNoCupom(l) },
       categorias: cat.categorias.filter((x) => usadas.has(x.id)).map(({ id, nome }) => ({ id, nome })),
       populares: inteligencia.populares(sabe, cfg.fuso, agora).filter((x) => ativos.has(x)).slice(0, 8),
       combina: Object.fromEntries(Object.entries(sabe.combina).filter(([x]) => ativos.has(x)).map(([x, ys]) => [x, ys.map((y) => y.id).filter((y) => ativos.has(y))]).filter(([, ys]) => ys.length)),
@@ -303,6 +311,8 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
       }
       const a = arquivos.get(caminho.endsWith('/') ? `${caminho}index.html` : caminho);
       if (!a) return false;
+      // O service worker guarda as fotos que vêm do PDV: a busca dele obedece à política com que ele foi servido.
+      if (caminho === '/totem/sw.js') res.setHeader('content-security-policy', `${CSP}; connect-src 'self' https: http:`);
       if (req.headers['if-none-match'] === a.etag) { res.writeHead(304, { etag: a.etag }).end(); return true; }
       res.writeHead(200, { 'content-type': a.tipo, etag: a.etag, 'cache-control': caminho.startsWith('/fontes/') ? 'public, max-age=31536000, immutable' : 'no-cache' }).end(a.corpo); return true;
     }

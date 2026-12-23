@@ -1,13 +1,13 @@
 import type { Banco } from './banco.ts';
 import * as catalogo from './catalogo.ts';
 import type { Config } from './config.ts';
-import { CAMPOS, type ConfigGenerico, generico } from './conectores/generico.ts';
+import { CAMPOS, conferirModelo, type ConfigGenerico, generico } from './conectores/generico.ts';
 import { type ConfigModufy, modufy } from './conectores/modufy.ts';
 import type { Conector, MeioPix } from './conectores/tipos.ts';
 import type { Eventos } from './eventos.ts';
 import { Erro, inteiro, invalido, logico, naoAchei, objeto, opcional, texto, umDe } from './http.ts';
 import { dentro, lerJanelas } from './horario.ts';
-import { MercadoPago } from './pix.ts';
+import { MercadoPago, RecusaPix } from './pix.ts';
 import { conferirUrl, FalhaDeSaida } from './saida.ts';
 import { Cofre } from './segredos.ts';
 import { CONFIG_PADRAO, type ConfigLoja } from './tipos.ts';
@@ -44,10 +44,10 @@ export class Lojas {
   /** O meio de Pix de uma ORIGEM (o do pedido já criado) ou o que a loja usa agora. */
   meioPix(l: Loja, origem?: MeioPix['origem']): MeioPix | null {
     const c = this.conector(l);
-    if (c.pix && origem !== 'mercadopago') return l.sincronia.pix || origem ? { ...c.pix, pedeDocumento: l.sincronia.pedeDocumento === true } : null;
+    if (c.pix && origem !== 'mercadopago') return l.sincronia.pix || origem ? { ...c.pix, conta: l.conector.tipo === 'modufy' ? `${l.conector.api} ${l.conector.loja}` : undefined, pedeDocumento: l.sincronia.pedeDocumento === true } : null;
     if (origem === 'conector' || !l.pix) return null;
     const mp = new MercadoPago(this.cfg.mercadoPagoUrl, this.cofre.abrir(l.pix.token));
-    return { origem: 'mercadopago', pedeDocumento: false, criar: (p) => mp.criar(p, l.nome), consultar: (p) => mp.consultar(p), cancelar: (p) => mp.cancelar(p) };
+    return { origem: 'mercadopago', conta: l.pix.conta, pedeDocumento: false, criar: (p) => mp.criar(p, l.nome), consultar: (p) => mp.consultar(p), cancelar: (p) => mp.cancelar(p) };
   }
 
   salvarConfig(l: Loja, b: Record<string, unknown>) {
@@ -104,6 +104,7 @@ export class Lojas {
       const x = objeto(b.pedido, 'Pedidos');
       if (x.modelo !== null && x.modelo !== undefined && typeof x.modelo !== 'object') throw invalido('Modelo do pedido: precisa ser um objeto ou uma lista em JSON.');
       if (JSON.stringify(x.modelo ?? null).length > 20_000) throw invalido('Modelo do pedido: grande demais.');
+      if (x.modelo) try { conferirModelo(x.modelo); } catch (e) { throw invalido(`Modelo do pedido: ${(e as Error).message}`); }
       ped = { url: url(x.url, 'Endereço dos pedidos'), modelo: x.modelo ?? null, numero: opcional(x.numero, 'Campo do número', 120) ?? '', reconheceRepetido: x.reconheceRepetido === true };
     }
     if (!cat && !ped) throw invalido('Informe o endereço dos produtos, o dos pedidos ou os dois.');
@@ -121,14 +122,26 @@ export class Lojas {
     if (c.tipo !== 'generico') return c;
     return { ...c, autenticacao: c.autenticacao && { cabecalho: c.autenticacao.cabecalho, guardada: true }, assinatura: c.assinatura !== null };
   }
+  private pixAberto(loja: string, origem: MeioPix['origem']): boolean {
+    // Quem já saiu da tela há mais de dez minutos não segura mais a troca: fica o aviso no pedido.
+    return Boolean(this.db.prepare(`SELECT 1 FROM pedidos WHERE loja_id = ? AND estado IN ('aguardando_pagamento','cancelando') AND json_extract(pix, '$.origem') = ? AND (estado = 'aguardando_pagamento' OR (json_extract(pix, '$.copiaECola') IS NOT NULL AND pix_expira > ?)) LIMIT 1`).get(loja, origem, Date.now() - 600_000));
+  }
+  private readonly emAndamento = () => new Erro(409, 'PIX_EM_ANDAMENTO', 'Há um Pix em andamento no totem. Espere terminar e tente de novo.');
+  /** Trocar de conta no meio de um pagamento perderia a confirmação. Se a conta atual já não responde, não há o que esperar. */
+  private async esperarPix(l: Loja) {
+    if (!l.pix || !this.pixAberto(l.id, 'mercadopago')) return;
+    const recusado = await new MercadoPago(this.cfg.mercadoPagoUrl, this.cofre.abrir(l.pix.token)).conta().then(() => false, (e) => e instanceof RecusaPix && e.semAcesso);
+    if (!recusado) throw this.emAndamento();
+  }
   /** Só grava o que respondeu: um PDV mal configurado não derruba o totem que está vendendo. */
   async trocarConector(l: Loja, novo: ConfigConector): Promise<Sincronia> {
     const c = this.conector({ ...l, conector: novo });
     const imp = c.importar ? await c.importar().catch((e: Error) => { throw new Erro(422, 'PDV_NAO_RESPONDEU', e.message); }) : null;
     const agora = this.obter(l.id);
     const outro = agora.conector.tipo !== novo.tipo || (novo.tipo === 'modufy' && agora.conector.tipo === 'modufy' && (agora.conector.api !== novo.api || agora.conector.loja !== novo.loja || agora.conector.cardapio !== novo.cardapio)) || (novo.tipo === 'generico' && !novo.catalogo);
+    if (outro && this.pixAberto(l.id, 'conector')) throw this.emAndamento();
     if (outro) catalogo.esquecerExterno(this.db, l.id);
-    const sincronia: Sincronia = imp ? { em: Date.now(), erro: null, aberto: imp.aberto, pix: imp.pix, pedeDocumento: imp.pedeDocumento, ...{ produtos: catalogo.aplicarExterno(this.db, l.id, imp.catalogo).produtos } } : {};
+    const sincronia: Sincronia = imp ? { em: Date.now(), erro: null, aberto: imp.aberto, pix: imp.pix, pedeDocumento: imp.pedeDocumento, ...{ produtos: catalogo.aplicarExterno(this.db, l.id, imp.catalogo, novo.tipo === 'modufy').produtos } } : {};
     this.db.prepare('UPDATE lojas SET conector = ?, sincronia = ? WHERE id = ?').run(JSON.stringify(novo), JSON.stringify(sincronia), l.id);
     this.avisarTotens(l.id);
     return sincronia;
@@ -149,7 +162,7 @@ export class Lojas {
       const imp = await c.importar();
       // Trocaram o PDV durante a leitura: este catálogo é do anterior.
       if (JSON.stringify(this.obter(id).conector) !== antes) return this.obter(id).sincronia;
-      const r = catalogo.aplicarExterno(this.db, id, imp.catalogo);
+      const r = catalogo.aplicarExterno(this.db, id, imp.catalogo, l.conector.tipo === 'modufy');
       nova = { em: Date.now(), erro: null, aberto: imp.aberto, pix: imp.pix, pedeDocumento: imp.pedeDocumento, produtos: r.produtos };
       mudou = r.mudou || nova.aberto !== l.sincronia.aberto || nova.pix !== l.sincronia.pix || nova.pedeDocumento !== l.sincronia.pedeDocumento;
     } catch (e) {
@@ -167,11 +180,12 @@ export class Lojas {
   async conectarPix(l: Loja, token: string) {
     const mp = new MercadoPago(this.cfg.mercadoPagoUrl, token);
     const conta = await mp.conta().catch((e: Error) => { throw new Erro(422, 'PIX_NAO_CONECTOU', e.message); });
+    if (this.obter(l.id).pix?.conta !== (conta.apelido ?? conta.id)) await this.esperarPix(this.obter(l.id));
     this.db.prepare('UPDATE lojas SET pix = ? WHERE id = ?').run(JSON.stringify({ token: this.cofre.selar(token), conta: conta.apelido ?? conta.id, teste: conta.teste } satisfies PixLoja), l.id);
     this.avisarTotens(l.id);
   }
-  desconectarPix(l: Loja) {
-    if (this.db.prepare(`SELECT 1 FROM pedidos WHERE loja_id = ? AND estado IN ('aguardando_pagamento','cancelando') LIMIT 1`).get(l.id)) throw new Erro(409, 'PIX_EM_ANDAMENTO', 'Há um Pix em andamento no totem. Espere terminar e tente de novo.');
+  async desconectarPix(l: Loja) {
+    await this.esperarPix(l);
     this.db.prepare('UPDATE lojas SET pix = NULL WHERE id = ?').run(l.id);
     if (!l.config.caixa && !this.meioPix(this.obter(l.id))) this.db.prepare('UPDATE lojas SET config = ? WHERE id = ?').run(JSON.stringify({ ...l.config, caixa: true }), l.id);
     this.avisarTotens(l.id);

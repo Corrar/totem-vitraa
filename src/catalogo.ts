@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { type Banco, transacao } from './banco.ts';
-import type { LinhaPlanilha } from './csv.ts';
+import type { LinhaPlanilha, ProblemaPlanilha } from './csv.ts';
 import { conflito, inteiro, invalido, logico, naoAchei, objeto, opcional, texto, umDe } from './http.ts';
 import { type Janela, lerJanelas } from './horario.ts';
 import type { Grupo } from './tipos.ts';
@@ -48,11 +48,13 @@ export function lerGrupos(v: unknown): Grupo[] {
 }
 
 /** O que o lojista muda no totem mesmo quando o produto vem do PDV. */
-const DAQUI = ['destaque', 'pausado', 'estoque', 'etiquetas'];
+const DAQUI = ['destaque', 'pausado', 'estoque', 'estoqueVisto', 'etiquetas'];
 export function salvarProduto(db: Banco, loja: string, id: string | null, b: Record<string, unknown>): string {
   const atual = id ? produto(db, loja, id) : null;
   if (id && !atual?.ativo) throw naoAchei('Produto');
   if (atual?.externo && Object.keys(b).some((k) => !DAQUI.includes(k))) throw conflito('VEM_DO_PDV', 'Este produto vem do PDV. Mude lá e sincronize.');
+  // O totem vendeu enquanto a tela de edição estava aberta: gravar o número velho desfaria a baixa.
+  if ('estoque' in b && 'estoqueVisto' in b && atual && b.estoqueVisto !== atual.estoque) throw conflito('ESTOQUE_MUDOU', atual.estoque === null ? 'A contagem deste produto foi desligada enquanto você editava. Abra de novo.' : `Enquanto você editava, passou a restar ${atual.estoque}. Abra de novo e confira.`);
   const daqui = {
     destaque: 'destaque' in b ? logico(b.destaque, 'Destaque') : !!atual?.destaque, pausado: 'pausado' in b ? logico(b.pausado, 'Pausado') : !!atual?.pausado,
     estoque: 'estoque' in b ? (b.estoque === null ? null : inteiro(b.estoque, 'Quantidade que resta', 0, 1_000_000)) : atual?.estoque ?? null,
@@ -116,30 +118,53 @@ export function apagarCategoria(db: Banco, loja: string, id: string) {
   });
 }
 
-/** Planilha: acha o produto pelo código de barras e, sem ele, pelo nome. Não toca no que não está nela. */
-export function importarPlanilha(db: Banco, loja: string, linhas: LinhaPlanilha[], desativarFora: boolean) {
+/** O que a planilha vai fazer, sem fazer: acha o produto pelo código de barras e, sem ele, pelo nome. */
+export function planejar(db: Banco, loja: string, linhas: LinhaPlanilha[], problemas: ProblemaPlanilha[]) {
+  const todos = listar(db, loja).produtos, atuais = todos.filter((p) => !p.externo);
+  const doPdv = new Set(todos.filter((p) => p.externo && p.codigo).map((p) => p.codigo!));
+  const porCodigo = new Map(atuais.filter((p) => p.codigo).map((p) => [p.codigo!, p])), porNome = new Map(atuais.map((p) => [p.nome.toLowerCase(), p]));
+  const ruins = [...problemas]; const vistos = new Set<string>(); const destino = new Map<LinhaPlanilha, Produto | null>();
+  // O código primeiro, em todas as linhas: um nome igual não pode tomar o produto que outra linha acha pelo código.
+  for (const l of linhas) { const p = l.codigo ? porCodigo.get(l.codigo) : undefined; if (p) { destino.set(l, p); vistos.add(p.id); } }
+  for (const l of linhas) {
+    if (destino.has(l)) continue;
+    if (l.codigo && doPdv.has(l.codigo)) { ruins.push({ linha: l.linha, motivo: `o código ${l.codigo} já vem do PDV`, nome: l.nome, codigo: l.codigo }); continue; }
+    // Mesmo nome com outro código é outro produto (tamanhos diferentes, por exemplo).
+    const m = porNome.get(l.nome.toLowerCase()); const p = m && !vistos.has(m.id) && (!l.codigo || !m.codigo) ? m : null;
+    destino.set(l, p); if (p) vistos.add(p.id);
+  }
+  // Linha com problema está na planilha: o produto dela não pode sair como se tivesse sido tirado.
+  const citados = new Set(ruins.flatMap((x) => [x.codigo && `c${x.codigo}`, x.nome && `n${x.nome.toLowerCase()}`]));
+  const saem = atuais.filter((p) => !vistos.has(p.id) && !(p.codigo && citados.has(`c${p.codigo}`)) && !citados.has(`n${p.nome.toLowerCase()}`));
+  return { destino, saem, problemas: ruins.sort((a, b) => a.linha - b.linha), novos: [...destino.values()].filter((p) => !p).length, alterados: [...destino.values()].filter(Boolean).length };
+}
+/** Não toca no que não está na planilha, a não ser que o lojista peça. */
+export function importarPlanilha(db: Banco, loja: string, linhas: LinhaPlanilha[], problemas: ProblemaPlanilha[], desativarFora: boolean) {
   return transacao(db, () => {
+    const plano = planejar(db, loja, linhas, problemas);
     const cats = new Map(listar(db, loja).categorias.map((c) => [c.nome.toLowerCase(), c.id]));
-    const atuais = listar(db, loja).produtos.filter((p) => !p.externo);
-    const porCodigo = new Map(atuais.filter((p) => p.codigo).map((p) => [p.codigo!, p])), porNome = new Map(atuais.map((p) => [p.nome.toLowerCase(), p]));
-    const vistos = new Set<string>(); let novos = 0, alterados = 0;
-    for (const l of linhas) {
-      const mesmoNome = porNome.get(l.nome.toLowerCase());
-      // Mesmo nome com outro código é outro produto (tamanhos diferentes, por exemplo).
-      const p = (l.codigo ? porCodigo.get(l.codigo) : undefined) ?? (mesmoNome && !vistos.has(mesmoNome.id) && (!l.codigo || !mesmoNome.codigo) ? mesmoNome : undefined);
-      let categoriaId = p?.categoria_id ?? null;
-      if (l.categoria) { categoriaId = cats.get(l.categoria.toLowerCase()) ?? salvarCategoria(db, loja, null, { nome: l.categoria }); cats.set(l.categoria.toLowerCase(), categoriaId); }
-      vistos.add(salvarProduto(db, loja, p?.id ?? null, { nome: l.nome, preco: l.preco, categoriaId, ...(l.codigo ? { codigo: l.codigo } : {}), ...(l.descricao ? { descricao: l.descricao } : {}) }));
-      if (p) alterados++; else novos++;
+    let posicao = (db.prepare('SELECT coalesce(max(posicao),0) AS n FROM produtos WHERE loja_id = ?').get(loja) as { n: number }).n;
+    const muda = db.prepare('UPDATE produtos SET nome=?, preco=?, categoria_id=?, codigo=?, descricao=? WHERE loja_id=? AND id=?');
+    const cria = db.prepare('INSERT INTO produtos (id, loja_id, nome, preco, categoria_id, codigo, descricao, adicionais, disponivel, posicao) VALUES (?,?,?,?,?,?,?,?,1,?)');
+    const tira = db.prepare('UPDATE produtos SET ativo = 0 WHERE loja_id = ? AND id = ?');
+    for (const [l, p] of plano.destino) {
+      let cat = p?.categoria_id ?? null;
+      if (l.categoria) { cat = cats.get(l.categoria.toLowerCase()) ?? salvarCategoria(db, loja, null, { nome: l.categoria }); cats.set(l.categoria.toLowerCase(), cat); }
+      if (p) muda.run(l.nome, l.preco, cat, l.codigo ?? p.codigo, l.descricao || p.descricao, loja, p.id);
+      else cria.run(randomUUID(), loja, l.nome, l.preco, cat, l.codigo, l.descricao, '[]', ++posicao);
     }
-    let desativados = 0;
-    if (desativarFora) for (const p of atuais) if (!vistos.has(p.id)) { db.prepare('UPDATE produtos SET ativo = 0 WHERE loja_id = ? AND id = ?').run(loja, p.id); desativados++; }
-    return { novos, alterados, desativados };
+    if (desativarFora) for (const p of plano.saem) tira.run(loja, p.id);
+    return { novos: plano.novos, alterados: plano.alterados, desativados: desativarFora ? plano.saem.length : 0, quantosProblemas: plano.problemas.length };
   });
 }
 
-/** O PDV manda no catálogo dele: o que sumiu de lá sai do totem; o cadastrado à mão fica. */
-export function aplicarExterno(db: Banco, loja: string, c: CatalogoExterno): { produtos: number; mudou: boolean } {
+/** Os cadastrados à mão que deram lugar aos do PDV voltam, menos os que perderam o código para outro. */
+const trazerGuardados = (db: Banco, loja: string) => {
+  db.prepare('UPDATE produtos SET ativo = 1, guardado = 0 WHERE loja_id = ? AND guardado = 1 AND (codigo IS NULL OR codigo NOT IN (SELECT codigo FROM produtos WHERE loja_id = ? AND ativo = 1 AND codigo IS NOT NULL))').run(loja, loja);
+};
+/** O PDV manda no catálogo dele: o que sumiu de lá sai do totem. O cadastrado à mão fica, a não ser que tenha o mesmo
+ *  código de um do PDV ou que o PDV só aceite os próprios produtos (`soDele`): aí fica guardado até desligar o PDV. */
+export function aplicarExterno(db: Banco, loja: string, c: CatalogoExterno, soDele = false): { produtos: number; mudou: boolean } {
   return transacao(db, () => {
     const antes = JSON.stringify(listar(db, loja));
     const cats = new Map((db.prepare('SELECT id, externo FROM categorias WHERE loja_id = ? AND externo IS NOT NULL').all(loja) as { id: string; externo: string }[]).map((x) => [x.externo, x.id]));
@@ -151,6 +176,9 @@ export function aplicarExterno(db: Banco, loja: string, c: CatalogoExterno): { p
     });
     const prods = new Map((db.prepare('SELECT id, externo FROM produtos WHERE loja_id = ? AND externo IS NOT NULL').all(loja) as { id: string; externo: string }[]).map((x) => [x.externo, x.id]));
     db.prepare('UPDATE produtos SET ativo = 0 WHERE loja_id = ? AND externo IS NOT NULL').run(loja);
+    trazerGuardados(db, loja);
+    const guarda = db.prepare('UPDATE produtos SET ativo = 0, guardado = 1 WHERE loja_id = ? AND ativo = 1 AND externo IS NULL AND (? OR codigo = ?)');
+    if (soDele) guarda.run(loja, 1, null); else for (const p of c.produtos) if (p.codigo) guarda.run(loja, 0, p.codigo);
     const usados = new Set((db.prepare('SELECT codigo FROM produtos WHERE loja_id = ? AND ativo = 1 AND codigo IS NOT NULL').all(loja) as { codigo: string }[]).map((x) => x.codigo));
     c.produtos.forEach((p, i) => {
       const codigo = p.codigo && !usados.has(p.codigo) ? p.codigo : null;
@@ -165,5 +193,5 @@ export function aplicarExterno(db: Banco, loja: string, c: CatalogoExterno): { p
 }
 /** Trocar de PDV: o catálogo que veio do anterior sai. */
 export function esquecerExterno(db: Banco, loja: string) {
-  transacao(db, () => { db.prepare('UPDATE produtos SET ativo = 0 WHERE loja_id = ? AND externo IS NOT NULL').run(loja); db.prepare('UPDATE categorias SET ativo = 0 WHERE loja_id = ? AND externo IS NOT NULL').run(loja); });
+  transacao(db, () => { db.prepare('UPDATE produtos SET ativo = 0 WHERE loja_id = ? AND externo IS NOT NULL').run(loja); db.prepare('UPDATE categorias SET ativo = 0 WHERE loja_id = ? AND externo IS NOT NULL').run(loja); trazerGuardados(db, loja); });
 }

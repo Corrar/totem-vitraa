@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { isIPv6 } from 'node:net';
 
 export class Erro extends Error {
   readonly status: number; readonly codigo: string; readonly extra: Record<string, unknown>;
@@ -45,10 +46,18 @@ async function lerCorpo(req: IncomingMessage, max: number): Promise<Buffer> {
   return Buffer.concat(partes);
 }
 
+/** Em IPv6 cada casa recebe um /64 inteiro: contar endereço por endereço não limitaria nada. */
+export function origem(ip: string): string {
+  const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip); if (v4) return v4[1];
+  if (!isIPv6(ip)) return ip;
+  const [antes, depois] = ip.split('%')[0].split('::'); const a = antes ? antes.split(':') : []; const d = depois ? depois.split(':') : [];
+  const tudo = depois === undefined ? a : [...a, ...Array<string>(Math.max(0, 8 - a.length - d.length)).fill('0'), ...d];
+  return tudo.slice(0, 4).map((x) => parseInt(x, 16).toString(16)).join(':') + '::/64';
+}
 export function criarContexto(req: IncomingMessage, res: ServerResponse, url: URL, params: Record<string, string>, proxies: number, https: boolean): Contexto {
   // Só os saltos de proxy que o operador declarou contam: o resto do cabeçalho quem escreve é o visitante.
   const cadeia = String(req.headers['x-forwarded-for'] ?? '').split(',').map((x) => x.trim()).filter(Boolean);
-  const ip = (proxies > 0 ? cadeia.at(-proxies) : undefined) ?? req.socket.remoteAddress ?? '';
+  const ip = origem((proxies > 0 ? cadeia.at(-proxies) : undefined) ?? req.socket.remoteAddress ?? '');
   const seguro = https || (proxies > 0 && String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim() === 'https');
   const cookies: string[] = [];
   return {

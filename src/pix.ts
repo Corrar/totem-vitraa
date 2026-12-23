@@ -6,6 +6,9 @@ import { senhaDe } from './tipos.ts';
 
 interface Pagamento { id: number | string; status: string; transaction_amount?: number; point_of_interaction?: { transaction_data?: { qr_code?: string } } }
 
+/** O Mercado Pago respondeu que não: nada foi criado e tentar de novo não muda. */
+export class RecusaPix extends Error { readonly semAcesso: boolean; constructor(m: string, semAcesso = false) { super(m); this.semAcesso = semAcesso; } }
+
 export class MercadoPago {
   private readonly url: string; private readonly token: string;
   constructor(url: string, token: string) { this.url = url; this.token = token; }
@@ -16,7 +19,7 @@ export class MercadoPago {
       r = await fetch(this.url + caminho, { method: metodo, redirect: 'error', signal: AbortSignal.timeout(12_000), body: corpo === undefined ? undefined : JSON.stringify(corpo), headers: { authorization: `Bearer ${this.token}`, 'content-type': 'application/json', ...(chave ? { 'x-idempotency-key': chave } : {}) } });
     } catch { throw new Error('O Mercado Pago não respondeu.'); }
     const json = (await r.json().catch(() => ({}))) as T & { message?: string };
-    if (r.status === 401 || r.status === 403) throw new Error('O Mercado Pago recusou o Access Token.');
+    if (r.status === 401 || r.status === 403) throw new RecusaPix('O Mercado Pago recusou o Access Token.', true);
     if (r.status >= 500 || r.status === 429) throw new Error('O Mercado Pago está indisponível.');
     return { status: r.status, json };
   }
@@ -33,7 +36,7 @@ export class MercadoPago {
       payer: { email: `totem-${p.id.slice(0, 8)}@example.com`, ...(p.nome ? { first_name: p.nome.slice(0, 60) } : {}), ...(p.documento ? { identification: { type: p.documento.length === 11 ? 'CPF' : 'CNPJ', number: p.documento } } : {}) },
     }, p.id);
     const qr = json.point_of_interaction?.transaction_data?.qr_code;
-    if (status >= 400 || !qr) throw new Error(`O Mercado Pago não gerou o Pix${json.message ? `: ${json.message}` : ''}. Confira se a conta tem chave Pix.`);
+    if (status >= 400 || !qr) throw new (status >= 400 && status !== 408 && status !== 409 ? RecusaPix : Error)(`O Mercado Pago não gerou o Pix${json.message ? `: ${json.message}` : ''}. Confira se a conta tem chave Pix.`);
     return { copiaECola: qr, idExterno: String(json.id) };
   }
   private situacao(p: Pedido, j: Pagamento): SituacaoPix {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { type Ambiente, type Cliente, pdv, subir, uuid } from './ajuda.ts';
+import { ate, esquecerConferencia, type Ambiente, type Cliente, pdv, subir, uuid } from './ajuda.ts';
 
 let a: Ambiente; let painel: Cliente; let totem: Cliente; let xis: string; let suco: string; let bacon: string;
 before(async () => {
@@ -123,7 +123,7 @@ test('Pix: provedor fora do ar não prende o cliente, e a cobrança é conferida
     x.fora(true); const id = uuid();
     const r = await x.t.chamar('PUT', `/api/totem/pedidos/${id}`, { itens: [{ produtoId: (await x.dono.ok('GET', '/api/painel/catalogo')).produtos[0].id, quantidade: 1 }], pagamento: 'pix', totalVisto: 150 });
     assert.equal(r.status, 502); assert.equal((await x.doPainel(id)).estado, 'cancelando');
-    x.fora(false); await x.amb.app.pedidos.rodada(); assert.equal((await x.doPainel(id)).estado, 'cancelado');
+    x.fora(false); await ate(async () => { esquecerConferencia(x.amb.app); await x.amb.app.pedidos.rodada(); return (await x.doPainel(id)).estado === 'cancelado'; });
   } finally { await x.fim(); }
 });
 test('Pix: prazo vencido cancela sozinho, mesmo com o totem desligado', async () => {
