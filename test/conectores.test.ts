@@ -88,10 +88,12 @@ test('configuração: rede interna barrada, chave não vai para outro endereço,
 
 // ── Modufy ──
 async function comModufy() {
-  const peds = new Map<string, any>(); const e = { fechada: false, preco: 30, cair: false };
-  const p = await pdv(({ metodo, caminho, corpo }) => {
-    if (caminho.startsWith('/public/food/cardapio/burger/principal')) return { json: { menu: { abertoAgora: !e.fechada }, totem: { pix: true }, pagamentoPedeDocumento: false, categorias: [{ id: 'c1', name: 'Burgers', itens: [{ id: 'i1', nome: 'X-Tudo', descricao: null, preco: String(e.preco), imagem: '/rel.png', adicionais: [{ id: 'g1', name: 'Ponto', minSelect: 1, maxSelect: 1, modifiers: [{ id: 'm1', name: 'Ao ponto', price: '0' }, { id: 'm2', name: 'Duplo', price: '7.5' }] }, { id: 'g2', name: 'Vazio', minSelect: 1, maxSelect: 1, modifiers: [] }] }] }] } };
+  const peds = new Map<string, any>(); const e = { fechada: false, preco: 30, cair: false, pix: true, codigo: 'totem_certo' };
+  const p = await pdv(({ metodo, caminho, corpo, req }) => {
+    if (caminho.startsWith('/public/food/cardapio/burger/principal')) return { json: { menu: { abertoAgora: !e.fechada }, categorias: [{ id: 'c1', name: 'Burgers', itens: [{ id: 'i1', nome: 'X-Tudo', descricao: null, preco: String(e.preco), imagem: '/rel.png', adicionais: [{ id: 'g1', name: 'Ponto', minSelect: 1, maxSelect: 1, modifiers: [{ id: 'm1', name: 'Ao ponto', price: '0' }, { id: 'm2', name: 'Duplo', price: '7.5' }] }, { id: 'g2', name: 'Vazio', minSelect: 1, maxSelect: 1, modifiers: [] }] }] }] } };
     const m = /^\/public\/food\/totem\/burger(?:\/([\w-]+))?(\/cancelar)?$/.exec(caminho); if (!m) return { status: 404, json: { error: 'não achei' } };
+    if (req.headers['x-totem-codigo'] !== e.codigo) return { status: 401, json: { error: 'Código do totem inválido.' } };
+    if (metodo === 'GET' && !m[1]) return { json: { pix: e.pix, pedeDocumento: false } };
     if (metodo === 'POST' && !m[1]) {
       if (e.fechada) return { status: 409, json: { error: 'A loja está fechada agora.' } };
       if (!peds.has(corpo.pedidoId)) peds.set(corpo.pedidoId, { numero: 100 + peds.size, total: String(corpo.itens.reduce((s: number, i: any) => s + i.quantity * (e.preco + (i.modifierIds.includes('m2') ? 7.5 : 0)), 0)), status: 'OPEN', corpo, pagamento: corpo.pagamento === 'PIX' ? { status: 'PENDING', qrCode: 'pix-modufy' } : null });
@@ -103,7 +105,7 @@ async function comModufy() {
     return { json: x };
   });
   const a = await subir(); const dono = await a.loja('Burger'); const t = await a.aparelho(dono);
-  await dono.ok('PUT', '/api/painel/conector', { tipo: 'modufy', api: p.url, loja: 'burger', cardapio: 'principal' });
+  await dono.ok('PUT', '/api/painel/conector', { tipo: 'modufy', api: p.url, loja: 'burger', cardapio: 'principal', codigo: e.codigo });
   const est = await t.ok('GET', '/api/totem/estado'); const prod = est.produtos[0];
   const pedir = (x: object = {}, id = uuid()) => t.chamar('PUT', `/api/totem/pedidos/${id}`, { itens: [{ produtoId: prod.id, quantidade: 1, opcoes: ['m2'] }], pagamento: 'caixa', consumo: 'aqui', totalVisto: 3750, ...x });
   return { p, a, dono, t, est, prod, peds, e, pedir, fim: async () => { await a.fim(); await p.fim(); } };
@@ -126,10 +128,57 @@ test('Modufy: loja fechada avisa o cliente; preço que mudou lá não é cobrado
     x.e.cair = true; const c = await x.pedir(); assert.equal(c.status, 200); x.a.app.lojas.db.exec('UPDATE pedidos SET proxima = 0'); await x.a.app.pedidos.rodada();
     assert.equal(x.a.app.pedidos.ler(c.json.id)!.envio, 'enviado'); assert.equal(x.peds.size, 1);
     x.e.preco = 31; const id = uuid(); const p = await x.pedir({ pagamento: 'pix' }, id); assert.equal(p.status, 409); assert.equal(p.json.erro.codigo, 'PRECO_MUDOU');
-    await x.a.app.pedidos.rodada(); assert.equal(x.peds.get(id).status, 'CANCELLED'); assert.equal((await x.t.ok('GET', '/api/totem/estado')).produtos[0].preco, 3100);
+    await x.a.app.pedidos.rodada(); assert.equal(x.peds.get(id).status, 'CANCELLED'); await ate(async () => (await x.t.ok('GET', '/api/totem/estado')).produtos[0].preco === 3100);
   } finally { await x.fim(); }
 });
 test('Modufy: trocar de PDV tira o cardápio dele', async () => {
   const x = await comModufy();
   try { await x.dono.ok('PUT', '/api/painel/conector', { tipo: 'cupom' }); assert.equal((await x.dono.ok('GET', '/api/painel/catalogo')).produtos.length, 0); assert.equal((await x.t.ok('GET', '/api/totem/estado')).loja.pix, false); } finally { await x.fim(); }
+});
+test('Modufy: sem o código não liga; ele fica guardado, não volta ao painel e não vai para outro endereço', async () => {
+  const x = await comModufy(); const con = (y: object) => x.dono.chamar('PUT', '/api/painel/conector', { tipo: 'modufy', api: x.p.url, loja: 'burger', cardapio: 'principal', ...y });
+  try {
+    const errado = await con({ codigo: 'totem_errado' }); assert.equal(errado.status, 422); assert.match(errado.json.erro.mensagem, /código do totem/);
+    assert.equal((await con({})).status, 200, 'em branco mantém o guardado'); const v = await x.dono.ok('GET', '/api/painel/loja'); assert.equal(v.conector.codigo, true); assert.ok(!JSON.stringify(v).includes('totem_certo'));
+    assert.ok(!String((x.a.app.lojas.db.prepare('SELECT conector FROM lojas').get() as any).conector).includes('totem_certo'), 'no banco ele está cifrado');
+    const outro = await con({ api: 'http://127.0.0.1:9' }); assert.equal(outro.status, 400); assert.match(outro.json.erro.mensagem, /informe o código de novo/);
+    await x.dono.ok('PUT', '/api/painel/conector', { tipo: 'cupom' }); assert.equal((await con({})).status, 400);
+  } finally { await x.fim(); }
+});
+test('o Pix do PDV sai do ar com o caixa desligado: o totem recebe no caixa e o painel avisa', async () => {
+  const x = await comModufy();
+  try {
+    await x.dono.ok('PATCH', '/api/painel/loja', { caixa: false }); assert.equal((await x.pedir()).json.erro.codigo, 'SEM_CAIXA');
+    x.e.pix = false; await x.dono.ok('POST', '/api/painel/conector/sincronizar', {}); const l = (await x.t.ok('GET', '/api/totem/estado')).loja; assert.deepEqual([l.pix, l.caixa], [false, true]);
+    assert.equal((await x.pedir()).status, 200); assert.match(JSON.stringify(await x.dono.ok('GET', '/api/painel/alertas')), /Pix não está disponível/);
+    x.e.pix = true; await x.dono.ok('POST', '/api/painel/conector/sincronizar', {}); assert.equal((await x.t.ok('GET', '/api/totem/estado')).loja.caixa, false, 'a escolha do lojista volta com o Pix');
+  } finally { await x.fim(); }
+});
+test('PDV recusou e a resposta se perdeu: o mesmo pedido, mandado pela fila, entra e fica à vista', async () => {
+  const x = await comModufy();
+  try {
+    x.e.fechada = true; const id = uuid(); assert.equal((await x.pedir({}, id)).status, 409);
+    // O totem não viu o 409: deu a senha A001 e guardou o pedido.
+    const r = await x.pedir({ semInternet: true, numero: 1, criadoEm: Date.now() }, id); assert.equal(r.status, 200); assert.equal(r.json.estado, 'confirmado'); assert.equal(r.json.senha, 'A001');
+    await x.a.app.pedidos.enviar(id); const v = await x.dono.ok('GET', '/api/painel/pedidos'); assert.deepEqual(v.problemas.map((y: any) => y.senha), ['A001']); assert.deepEqual(v.problemas[0].avisos, [], 'a senha recusada nunca chegou a ninguém');
+  } finally { await x.fim(); }
+});
+test('PDV com API: outro endereço é outro PDV, e o id 1 de lá não herda foto, estoque nem etiqueta', async () => {
+  const lista = (nome: string) => pdv(() => ({ json: [{ id: 1, nome, preco: 5 }] })); const [um, dois] = [await lista('Coca'), await lista('X-Burger')]; const a = await subir(); const d = await a.loja('Troca');
+  const liga = (url: string) => d.ok('PUT', '/api/painel/conector', { tipo: 'generico', precoEm: 'reais', catalogo: { url, campos: { id: 'id', nome: 'nome', preco: 'preco' } } }); const ver = async () => (await d.ok('GET', '/api/painel/catalogo')).produtos;
+  try {
+    await liga(`${um.url}/p?chave=1`); const [coca] = await ver(); await d.ok('PATCH', `/api/painel/produtos/${coca.id}`, { estoque: 0, etiquetas: ['vegano'] });
+    await liga(`${um.url}/p?chave=2`); assert.deepEqual((await ver()).map((p: any) => [p.id, p.estoque]), [[coca.id, 0]], 'trocar só a chave não é trocar de PDV');
+    await liga(`${dois.url}/p`); assert.deepEqual((await ver()).map((p: any) => [p.nome, p.estoque, p.etiquetas]), [['X-Burger', null, []]]);
+  } finally { await a.fim(); await um.fim(); await dois.fim(); }
+});
+test('produto da loja numa categoria do PDV que saiu continua à venda, sem categoria', async () => {
+  let cats = true; const p = await pdv(() => ({ json: [{ id: 1, nome: 'Café', preco: 5, cat: cats ? 'Bebidas' : 'Quentes' }] })); const a = await subir(); const d = await a.loja('Cat'); const t = await a.aparelho(d);
+  try {
+    await d.ok('PUT', '/api/painel/conector', { tipo: 'generico', precoEm: 'reais', catalogo: { url: p.url, campos: { id: 'id', nome: 'nome', preco: 'preco', categoria: 'cat' } } });
+    const c = (await d.ok('GET', '/api/painel/catalogo')).categorias.find((x: any) => x.nome === 'Bebidas'); await d.ok('POST', '/api/painel/produtos', { nome: 'Água da casa', preco: 300, categoriaId: c.id });
+    const nomes = async () => (await t.ok('GET', '/api/totem/estado')).produtos.map((x: any) => x.nome).sort(); assert.deepEqual(await nomes(), ['Café', 'Água da casa'].sort());
+    cats = false; await d.ok('POST', '/api/painel/conector/sincronizar', {}); assert.deepEqual(await nomes(), ['Café', 'Água da casa'].sort());
+    await d.ok('PUT', '/api/painel/conector', { tipo: 'cupom' }); assert.deepEqual(await nomes(), ['Água da casa']);
+  } finally { await a.fim(); await p.fim(); }
 });

@@ -29,36 +29,46 @@ quandoSair(() => loja && sair());
 // ── Casca ──
 const PAGINAS = { pedidos: ['Pedidos', pedidos], numeros: ['Números e dicas', numeros], produtos: ['Produtos', produtos], promocoes: ['Promoções', (c) => promocoes(c, loja, rota)], aparelhos: ['Aparelhos', aparelhos], conexao: ['Conexão com o PDV', conexao], pix: ['Pix', pix], loja: ['Loja e aparência', aparencia] };
 const pagina = () => (location.hash.slice(2).split('?')[0] in PAGINAS ? location.hash.slice(2).split('?')[0] : 'pedidos');
-let vez = 0;
-async function rota() {
+let vez = 0, busca = '';
+/** `quieta`: atualiza sem apagar a tela antes, para quem está usando. */
+async function rota(quieta = false) {
   if (!loja) return; const id = pagina(), minha = ++vez;
   if (!$('.casca')) { pintar(app, html`<div class="casca"><nav class="menu" aria-label="Painel"></nav><main class="conteudo"></main></div>`); }
   menu();
-  const c = $('.conteudo'); c.replaceChildren(); document.title = `${PAGINAS[id][0]} · ${loja.nome}`;
-  try { const alvo = document.createElement('div'); alvo.style.display = 'contents'; await PAGINAS[id][1](alvo); if (minha === vez) c.replaceChildren(alvo); } catch (e) { if (e.status === 401) return sair(); if (minha === vez) pintar(c, html`<p class="falha">${e.message}</p>`); }
+  const c = $('.conteudo'); if (quieta !== true) c.replaceChildren(); document.title = `${PAGINAS[id][0]} · ${loja.nome}`;
+  try { const alvo = document.createElement('div'); alvo.style.display = 'contents'; await PAGINAS[id][1](alvo); if (minha === vez) { const procurando = document.activeElement?.matches('.conteudo [type=search]'); c.replaceChildren(alvo); if (procurando) $('[type=search]', c)?.focus(); } } catch (e) { if (e.status === 401) return sair(); if (minha === vez) pintar(c, html`<p class="falha">${e.message}</p>`); }
 }
 function menu() { const id = pagina(); pintar($('.menu'), html`<strong data-letra="${loja.nome.trim().slice(0, 1).toUpperCase()}">${loja.nome}</strong>${Object.entries(PAGINAS).map(([k, [t]]) => html`<a href="#/${k}" ${k === id ? 'aria-current=page' : ''}>${t}${k === 'pedidos' && problemas ? html`<span class="conta" aria-label="${problemas} com falha">${problemas}</span>` : ''}</a>`)}<button type="button">Sair</button>`); $('.menu button').onclick = async () => { await api('POST', P + 'sair', {}).catch(() => undefined); sair(); }; }
-addEventListener('hashchange', rota);
+addEventListener('hashchange', () => { busca = ''; void rota(); });
 /** `dados.pedidos` é sempre hoje (o do servidor); `dados.visto`, o dia que está na tela. */
-async function contar() { const r = await api('GET', P + 'pedidos'); dados.pedidos = r; loja.hoje = r.hoje; if (!diaVisto) dados.visto = r; problemas = r.problemas.length; if ($('.menu')) menu(); }
+async function contar() { const r = await api('GET', P + 'pedidos'); if (!loja) return; anunciar(r.pedidos); dados.pedidos = r; loja.hoje = r.hoje; if (!diaVisto) dados.visto = r; problemas = r.problemas.length; if ($('.menu')) menu(); }
 async function atualizarPedidos() {
-  await contar().catch(() => undefined); const dia = diaVisto;
+  // Sessão vencida não pode parecer um dia sem movimento: volta para a tela de entrar.
+  try { await contar(); } catch (e) { if (e.status === 401 && loja) sair(); }
+  if (!loja) return; const dia = diaVisto;
   if (dia) { const r = await api('GET', `${P}pedidos?dia=${dia}`).catch(() => null); if (r && diaVisto === dia) dados.visto = r; }
   if (pagina() === 'pedidos') listarPedidos();
 }
 function ouvir() {
   if (eventos) return; eventos = new EventSource(P + 'eventos'); let t;
-  eventos.addEventListener('pedido', (e) => { const { novo, id } = JSON.parse(e.data); clearTimeout(t); t = setTimeout(atualizarPedidos, 150); if (novo) { bipe(); if (localStorage.getItem('imprimir') === '1') void imprimirNovo(id); } });
-  eventos.addEventListener('loja', async () => { loja = await lerLoja().catch(() => loja); if (['produtos', 'aparelhos'].includes(pagina()) && !janela.open) rota(); });
+  eventos.addEventListener('pedido', (e) => { const { novo, id } = JSON.parse(e.data); if (novo) novos.add(id); clearTimeout(t); t = setTimeout(atualizarPedidos, 150); });
+  eventos.addEventListener('loja', async () => { loja = await lerLoja().catch(() => loja); const digitando = pagina() === 'aparelhos' && [...document.querySelectorAll('.conteudo form input')].some((i) => i.value !== i.defaultValue); if (['produtos', 'aparelhos'].includes(pagina()) && !janela.open && !digitando) rota(true); });
   // Conexão que voltou pode ter perdido pedido no meio.
   eventos.onopen = () => void atualizarPedidos();
   // O navegador desiste de vez quando o servidor responde com erro (atualizando, por exemplo): começa outra.
-  eventos.onerror = () => { if (eventos?.readyState === 2) { eventos = null; setTimeout(() => { if (loja) ouvir(); }, 5_000); } };
+  eventos.onerror = () => { if (eventos?.readyState === 2) { eventos = null; void atualizarPedidos(); setTimeout(() => { if (loja) ouvir(); }, 5_000); } };
 }
 let som;
 function bipe() { if (localStorage.getItem('som') === '0') return; try { som ??= new AudioContext(); for (const [f, t] of [[880, 0], [1175, .16]]) { const o = som.createOscillator(), g = som.createGain(); o.frequency.value = f; g.gain.setValueAtTime(.15, som.currentTime + t); g.gain.exponentialRampToValueAtTime(.001, som.currentTime + t + .3); o.connect(g).connect(som.destination); o.start(som.currentTime + t); o.stop(som.currentTime + t + .3); } } catch { /* sem som */ } }
-const impressos = new Set();
-async function imprimirNovo(id) { if (impressos.has(id)) return; impressos.add(id); const { pedidos: ps } = await api('GET', P + 'pedidos'); const p = ps.find((x) => x.id === id); if (p) imprimir(p, loja); }
+/** Os pedidos que já apitaram aqui. Quem decide é a lista, e não só o aviso ao vivo: o que chegou com a conexão caída apita e imprime quando ela volta. */
+let anunciados = null, anunciadosDe = null; const novos = new Set();
+function anunciar(pedidos) {
+  const ps = pedidos.filter((p) => p.estado === 'confirmado'); const primeira = anunciadosDe !== loja.email;
+  if (primeira) { anunciados = new Set(ps.filter((p) => !novos.has(p.id)).map((p) => p.id)); anunciadosDe = loja.email; }
+  const chegaram = ps.filter((p) => !anunciados.has(p.id)).reverse(); novos.clear(); if (!chegaram.length) return;
+  for (const p of chegaram) anunciados.add(p.id);
+  bipe(); if (localStorage.getItem('imprimir') === '1') for (const p of chegaram) imprimir(p, loja);
+}
 
 // ── Pedidos ──
 let diaVisto = null;
@@ -99,7 +109,7 @@ function cartaoPedido(p) {
     <p>${tag(!p.total && p.pago ? ['ok', 'Nada a pagar'] : p.pago ? ['ok', p.pagamento === 'pix' ? 'Pago com Pix' : 'Pago'] : p.estado === 'confirmado' ? ['', 'Paga no caixa'] : null)}${tag(p.prontoEm && p.estado === 'confirmado' ? ['ok', `Chamado às ${hora(p.prontoEm)}`] : null)}${tag(ESTADO[p.estado])}${p.estado === 'confirmado' || p.pago ? tag(ENVIO[p.envio]) : ''}${p.numeroExterno ? html`<span class="tag neutra">PDV nº ${p.numeroExterno}</span>` : ''}</p>
     <ul>${p.itens.map((i) => html`<li><span>${i.quantidade}× ${i.nome}${i.opcoes.map((o) => html`<small>${o.nome}</small>`)}${i.obs ? html`<strong class="obs">${i.obs}</strong>` : ''}</span><span>${reais(i.total)}</span></li>`)}${p.desconto ? html`<li><span>Cupom ${p.cupom}</span><span>− ${reais(p.desconto)}</span></li>` : ''}</ul><p class="topo"><b>Total</b><b>${reais(p.total)}</b></p>
     ${p.avisos.map((a) => html`<p class="atencao">${a}</p>`)}${p.erro && !feito ? html`<p class="falha">${p.erro}</p>` : ''}
-    <p class="fila">${ruim && p.estado !== 'cancelado' ? html`${b('reenviar', 'Enviar de novo', 'p')}${b('ja-esta-no-pdv', 'Já está no PDV')}` : ''}${p.estado === 'confirmado' ? html`${p.pago ? '' : b('receber', 'Recebi no caixa', ruim ? '' : 'p')}${loja.modo === 'comida' ? b('pronto', p.prontoEm ? 'Chamar de novo' : 'Pronto: chamar', p.pago && !ruim && !p.prontoEm ? 'p' : '') : ''}${b('concluir', 'Concluir', p.pago && !ruim && (p.prontoEm || loja.modo !== 'comida') ? 'p' : '')}` : ''}${p.estado === 'cancelado' ? '' : html`${b('imprimir', 'Imprimir')}${loja.codigosNoCupom ? b('codigos', 'Códigos na tela') : ''}`}${feito || p.estado === 'cancelando' ? '' : b('cancelar', 'Cancelar', 'perigo')}</p></article>`;
+    <p class="fila">${ruim && p.estado !== 'cancelado' ? html`${b('reenviar', 'Enviar de novo', 'p')}${b('ja-esta-no-pdv', 'Já está no PDV')}` : ''}${p.estado === 'confirmado' ? html`${p.pago ? '' : b('receber', 'Recebi no caixa', ruim ? '' : 'p')}${loja.modo === 'comida' ? b('pronto', p.prontoEm ? 'Chamar de novo' : 'Pronto: chamar', p.pago && !ruim && !p.prontoEm ? 'p' : '') : ''}${b('concluir', 'Concluir', p.pago && !ruim && (p.prontoEm || loja.modo !== 'comida') ? 'p' : '')}` : ''}${p.estado === 'cancelado' ? '' : html`${b('imprimir', 'Imprimir')}${loja.codigosNoCupom ? b('codigos', 'Códigos na tela') : ''}`}${feito || ['cancelando', 'aguardando_pagamento'].includes(p.estado) ? '' : b('cancelar', 'Cancelar', 'perigo')}</p></article>`;
 }
 
 // ── Produtos ──
@@ -110,7 +120,7 @@ async function produtos(c) {
     ${cat.produtos.length ? html`<input type="search" placeholder="Procurar por nome ou código" aria-label="Procurar"><div class="bloco rolar"><table><thead><tr><th></th><th>Produto</th><th>Categoria</th><th>Código</th><th class="fim">Preço</th><th>No totem</th><th></th></tr></thead><tbody></tbody></table></div>` : html`<div class="bloco"><h2>${deFora ? 'Nada veio do PDV ainda' : 'Cadastre ou importe seus produtos'}</h2><p class="nota">${deFora ? 'Confira a conexão com o PDV.' : 'A planilha é o jeito mais rápido: exporte os produtos do seu PDV em CSV, com nome, preço e código de barras.'}</p></div>`}`);
   const vende = (p) => p.disponivel && !p.pausado && p.estoque !== 0;
   const corpo = $('tbody', c); const listar = (q = '') => { const t = q.toLowerCase(); const ps = cat.produtos.filter((p) => !t || p.nome.toLowerCase().includes(t) || p.codigo?.includes(t)); pintar(corpo, html`${ps.slice(0, 300).map((p) => html`<tr class="${vende(p) ? '' : 'fora'}"><td>${p.imagem ? html`<img src="${p.imagem}" alt="" loading="lazy">` : ''}</td><td><b>${p.nome}</b>${p.destaque ? html` <span class="tag">Destaque</span>` : ''}${p.estoque !== null ? html` <span class="tag ${p.estoque ? 'neutra' : 'ruim'}">${p.estoque ? `Restam ${p.estoque}` : 'Acabou'}</span>` : ''}</td><td>${cat.categorias.find((x) => x.id === p.categoria_id)?.nome ?? ''}</td><td>${p.codigo ?? ''}</td><td class="fim">${reais(p.preco)}</td><td>${p.externo && !p.disponivel ? 'Em falta no PDV' : html`<label class="marca"><input type="checkbox" data-disp="${p.id}" ${p.disponivel && !p.pausado ? 'checked' : ''} aria-label="À venda: ${p.nome}">À venda</label>`}</td><td class="fim"><button class="b m" data-editar="${p.id}">Editar</button></td></tr>`)}${ps.length > 300 ? html`<tr><td colspan="7">Mostrando 300 de ${ps.length}. Use a busca.</td></tr>` : ''}`); };
-  if (corpo) { listar(); $('[type=search]', c).oninput = (e) => listar(e.target.value); corpo.onchange = async (e) => { const i = e.target.closest('[data-disp]'); if (!i) return; const p = cat.produtos.find((x) => x.id === i.dataset.disp); try { await api('PATCH', `${P}produtos/${p.id}`, p.externo ? { pausado: !i.checked } : { disponivel: i.checked, pausado: false }); if (!p.externo) p.disponivel = i.checked ? 1 : 0; p.pausado = p.externo && !i.checked ? 1 : 0; i.closest('tr').classList.toggle('fora', !vende(p)); } catch (erro) { i.checked = !i.checked; avisar(erro.message); } }; corpo.onclick = (e) => { const b = e.target.closest('[data-editar]'); if (b) editarProduto(cat.produtos.find((p) => p.id === b.dataset.editar)); }; }
+  if (corpo) { const procura = $('[type=search]', c); procura.value = busca; listar(busca); procura.oninput = () => { busca = procura.value; listar(busca); }; corpo.onchange = async (e) => { const i = e.target.closest('[data-disp]'); if (!i) return; const p = cat.produtos.find((x) => x.id === i.dataset.disp); try { await api('PATCH', `${P}produtos/${p.id}`, p.externo ? { pausado: !i.checked } : { disponivel: i.checked, pausado: false }); if (!p.externo) p.disponivel = i.checked ? 1 : 0; p.pausado = p.externo && !i.checked ? 1 : 0; i.closest('tr').classList.toggle('fora', !vende(p)); } catch (erro) { i.checked = !i.checked; avisar(erro.message); } }; corpo.onclick = (e) => { const b = e.target.closest('[data-editar]'); if (b) editarProduto(cat.produtos.find((p) => p.id === b.dataset.editar)); }; }
   c.addEventListener('click', async (e) => {
     if (e.target.closest('[data-novo]')) editarProduto(null); else if (e.target.closest('[data-planilha]')) planilha(); else if (e.target.closest('[data-categorias]')) editarCategorias();
     else if (e.target.closest('[data-sinc]')) { e.target.disabled = true; try { const r = await api('POST', P + 'conector/sincronizar', {}, { tempo: 60_000 }); avisar(`Pronto: ${r.sincronia.produtos} produtos.`); } catch (erro) { avisar(erro.message); } loja = await lerLoja(); rota(); }
@@ -130,13 +140,18 @@ function editarProduto(p) {
     if ('maisGrupo' in b.dataset) { ler(); grupos.push({ nome: '', min: 0, max: 1, opcoes: [{ nome: '', preco: 0 }] }); desenhar(); } else if (b.dataset.mais) { ler(); grupos[b.dataset.mais].opcoes.push({ nome: '', preco: 0 }); desenhar(); } else if (b.dataset.tira) { ler(); if (b.dataset.opI !== undefined) grupos[b.dataset.tira].opcoes.splice(b.dataset.opI, 1); else grupos.splice(b.dataset.tira, 1); desenhar(); } else if ('apagar' in b.dataset && await confirmar(`Apagar ${p.nome}?`, 'Ele sai do totem na hora. Os pedidos antigos continuam guardados.', 'Apagar')) { try { await api('DELETE', `${P}produtos/${p.id}`); } catch (erro) { avisar(erro.message); } rota(); }
   });
   let salvo = p?.id;
+  // A venda mudou a contagem com a janela aberta: ao fechar, a lista se atualiza, e abrir de novo mostra o número certo.
+  const mudar = (corpo) => api('PATCH', `${P}produtos/${salvo}`, corpo).catch((e) => { if (e.codigo === 'ESTOQUE_MUDOU') janela.addEventListener('close', () => void rota(true), { once: true }); throw e; });
   formulario(f, async (d) => {
     const resta = d.estoque === '' ? null : Number(d.estoque), restava = p?.estoque ?? null;
     // Só manda a contagem se ela foi mexida, e com o número que estava na tela: o totem pode ter vendido enquanto isso.
     const daqui = { destaque: Boolean(d.destaque), ...(resta !== restava ? { estoque: resta, ...(p ? { estoqueVisto: restava } : {}) } : {}), etiquetas: cat.etiquetas.filter((e) => d[`e_${e}`]) };
-    if (deFora) await api('PATCH', `${P}produtos/${salvo}`, daqui);
-    if (!deFora) { ler(); const corpo = { ...daqui, nome: d.nome, preco: emCentavos(d.preco), categoriaId: d.categoriaId || null, codigo: d.codigo.trim() || null, descricao: d.descricao, adicionais: grupos.map((g) => ({ ...g, opcoes: g.opcoes.map(({ texto, ...o }) => ({ ...o, preco: emCentavos(texto || '0') })) })) }; if (salvo) await api('PATCH', `${P}produtos/${salvo}`, corpo); else salvo = (await api('POST', P + 'produtos', corpo)).id; }
-    if (d.foto?.size) await api('PUT', `${P}produtos/${salvo}/imagem`, await reduzir(d.foto, 900), { tipo: 'image/jpeg', tempo: 60_000 });
+    // A foto que não abre avisa antes de salvar metade.
+    const foto = d.foto?.size ? await reduzir(d.foto, 900) : null;
+    if (deFora) await mudar(daqui);
+    if (!deFora) { ler(); const corpo = { ...daqui, nome: d.nome, preco: emCentavos(d.preco), categoriaId: d.categoriaId || null, codigo: d.codigo.trim() || null, descricao: d.descricao, adicionais: grupos.map((g) => ({ ...g, opcoes: g.opcoes.map(({ texto, ...o }) => ({ ...o, preco: emCentavos(texto || '0') })) })) }; if (salvo) await mudar(corpo); else salvo = (await api('POST', P + 'produtos', corpo)).id; }
+    if (p) p.estoque = resta; // se a foto falhar, a próxima tentativa parte do que já ficou salvo
+    if (foto) await api('PUT', `${P}produtos/${salvo}/imagem`, foto, { tipo: 'image/jpeg', tempo: 60_000 });
     fechar(); avisar('Salvo.'); rota();
   });
 }
@@ -190,7 +205,7 @@ async function conexao(c) {
   const op = (v, t, d) => html`<label><span class="fila"><input type="radio" name="tipo" value="${v}" ${k.tipo === v ? 'checked' : ''}><b>${t}</b></span><small>${d}</small></label>`;
   pintar(c, html`<h1>Conexão com o PDV</h1><form data-con><div class="escolhas">${op('cupom', 'Qualquer PDV, pelo cupom', 'O totem imprime ou mostra um código de barras por produto e o caixa lê com o leitor. Funciona hoje, sem depender de ninguém.')}${op('modufy', 'Modufy', 'O cardápio vem sozinho e o pedido cai na cozinha e no caixa. Informe a loja e o cardápio.')}${op('generico', 'PDV com API', 'Informe os endereços que o seu PDV oferece para listar produtos e receber pedidos.')}</div>
     <div class="bloco" data-de="cupom"><h2>Pelo cupom</h2><p class="nota">Cadastre os produtos com o mesmo código de barras do seu PDV, um a um ou pela planilha. Se o aparelho não tem impressora, o caixa abre o pedido neste painel e lê os códigos na tela.</p>${marca('Repetir o código para cada unidade (3 refrigerantes = 3 códigos para ler)', 'repetirCodigo', loja.repetirCodigo)}</div>
-    <div class="bloco" data-de="modufy"><h2>Modufy</h2><p class="nota">Copie do link do seu cardápio online: em <b>…/c/minha-loja/principal</b>, a loja é <b>minha-loja</b> e o cardápio é <b>principal</b>.</p>${campo('Endereço da API do Modufy', 'mApi', k.api, { tipo: 'url', dica: 'https://…' })}<div class="lado-a-lado">${campo('Loja', 'mLoja', k.loja)}${campo('Cardápio', 'mCardapio', k.cardapio)}</div></div>
+    <div class="bloco" data-de="modufy"><h2>Modufy</h2><p class="nota">Copie do link do seu cardápio online: em <b>…/cardapio/minha-loja/principal</b>, a loja é <b>minha-loja</b> e o cardápio é <b>principal</b>.</p>${campo('Endereço da API do Modufy', 'mApi', k.api, { tipo: 'url', dica: 'https://…' })}<div class="lado-a-lado">${campo('Loja', 'mLoja', k.loja)}${campo('Cardápio', 'mCardapio', k.cardapio)}</div>${campo('Código do totem', 'mCodigo', '', { tipo: 'password', auto: 'new-password', dica: k.codigo ? 'guardado: deixe vazio para manter' : 'totem_…', ajuda: 'No Modufy, abra Cardápio e toque em Gerar código.' })}</div>
     <div data-de="generico" class="bloco"><h2>PDV com API</h2><p class="nota">Preencha um dos dois lados ou os dois. Peça os endereços ao suporte do seu PDV${loja.redeLocal ? '' : '. Eles precisam estar na internet: endereço da rede interna só funciona com o totem instalado na loja e PERMITIR_REDE_LOCAL=1'}.</p>
       <div class="lado-a-lado">${campo('Cabeçalho da chave', 'aCab', au?.cabecalho ?? '', { dica: 'Authorization', ajuda: 'Deixe vazio se a API não pede chave.' })}${campo('Chave', 'aVal', '', { tipo: 'password', auto: 'new-password', dica: au ? 'guardada: deixe vazio para manter' : 'Bearer …' })}${lista('Preços em', 'precoEm', g.precoEm ?? 'reais', [['reais', 'Reais (12.90)'], ['centavos', 'Centavos (1290)']])}</div>
       <h3>Produtos que vêm do PDV</h3>${campo('Endereço que lista os produtos', 'cUrl', cat.url, { tipo: 'url', dica: 'https://meupdv.com.br/api/produtos', ajuda: 'Vazio: você cadastra os produtos aqui.' })}<div class="lado-a-lado">${campo('Onde está a lista', 'cLista', cat.lista, { dica: 'dados.itens', ajuda: 'Vazio se a resposta já é a lista.' })}${[['id', 'Identificador', 'id'], ['nome', 'Nome', 'nome'], ['preco', 'Preço', 'preco'], ['categoria', 'Categoria', ''], ['codigo', 'Código de barras', ''], ['descricao', 'Descrição', ''], ['imagem', 'Foto (endereço)', ''], ['disponivel', 'À venda (sim ou não)', '']].map(([n, t, d]) => campo(t, `f_${n}`, cs[n] ?? d, { dica: 'nome do campo' }))}</div>
@@ -202,7 +217,7 @@ async function conexao(c) {
   formulario(f, async (d) => {
     let corpo = { tipo: d.tipo };
     if (d.tipo === 'cupom') await api('PATCH', P + 'loja', { repetirCodigo: Boolean(d.repetirCodigo) });
-    if (d.tipo === 'modufy') corpo = { tipo: 'modufy', api: d.mApi.trim(), loja: d.mLoja.trim(), cardapio: d.mCardapio.trim() };
+    if (d.tipo === 'modufy') corpo = { tipo: 'modufy', api: d.mApi.trim(), loja: d.mLoja.trim(), cardapio: d.mCardapio.trim(), ...(d.mCodigo.trim() ? { codigo: d.mCodigo.trim() } : {}) };
     if (d.tipo === 'generico') {
       let modelo = null; if (d.pModelo.trim()) { try { modelo = JSON.parse(d.pModelo); } catch { throw new Error('O modelo do pedido não é um JSON válido. Confira vírgulas e aspas.'); } }
       const campos = Object.fromEntries(Object.entries(d).filter(([n, v]) => n.startsWith('f_') && v.trim()).map(([n, v]) => [n.slice(2), v.trim()]));
@@ -222,17 +237,23 @@ async function pix(c) {
 }
 
 // ── Loja ──
+const blocoLogo = () => html`<h2>Logo</h2>${loja.logo ? html`<p class="previa noite"><img src="${loja.logo}" alt="Logo atual" width="140"></p>` : ''}<form data-logo><label>Arquivo<small>PNG com fundo transparente e letra clara fica melhor: ele aparece sobre fundo escuro.</small><input type="file" name="logo" accept="image/png,image/jpeg,image/webp" required></label><p class="fila"><button class="b p">Enviar</button>${loja.logo ? html`<button type="button" class="b perigo" data-sem-logo>Tirar o logo</button>` : ''}</p></form>`;
 async function aparencia(c) {
   loja = await lerLoja();
   pintar(c, html`<h1>Loja e aparência</h1><form data-loja class="bloco"><div class="lado-a-lado">${campo('Nome da loja', 'nome', loja.nome, { obrigatorio: true })}${campo('Chamada da tela inicial', 'chamada', loja.chamada, { obrigatorio: true })}</div><div class="fila"><label>Cor<input type="color" name="cor" value="${loja.cor}"></label><div class="previa noite"><span data-pn>${loja.nome}</span><b data-pc>${realce(loja.chamada)}</b></div></div>
     <div class="lado-a-lado">${lista('Tipo de loja', 'modo', loja.modo, [['comida', 'Comida: cardápio e senha'], ['varejo', 'Varejo: passa os produtos no leitor']])}${lista('Nome do cliente', 'nomeCliente', loja.nomeCliente, [['nao', 'Não perguntar'], ['opcional', 'Perguntar, pode pular'], ['obrigatorio', 'Sempre exigir']])}${campo('Segundos parado até perguntar “Ainda está aí?”', 'ociosidadeS', loja.ociosidadeS, { tipo: 'number', min: 20, max: 600 })}</div>${campo('Mensagem no fim do cupom', 'rodape', loja.rodape)}${marca('Perguntar se é para comer aqui ou levar', 'perguntarConsumo', loja.perguntarConsumo)}${marca('Aceitar pagamento no caixa', 'caixa', loja.caixa)}${marca('Sugerir o que combina antes de pagar', 'sugerir', loja.sugerir)}${marca('Deixar o cliente escrever observação (sem cebola)', 'observacoes', loja.observacoes)}${marca('Mostrar o tempo de espera, calculado pelos últimos pedidos prontos', 'mostrarEspera', loja.mostrarEspera)}<h3>Horário de funcionamento</h3><div data-h></div><p><button class="b p">Salvar</button></p></form>
-    <div class="bloco"><h2>Logo</h2>${loja.logo ? html`<p class="previa noite"><img src="${loja.logo}" alt="Logo atual" width="140"></p>` : ''}<form data-logo><label>Arquivo<small>PNG com fundo transparente e letra clara fica melhor: ele aparece sobre fundo escuro.</small><input type="file" name="logo" accept="image/png,image/jpeg,image/webp" required></label><p class="fila"><button class="b p">Enviar</button>${loja.logo ? html`<button type="button" class="b perigo" data-sem-logo>Tirar o logo</button>` : ''}</p></form></div>
+    <div class="bloco" data-bloco-logo></div>
     <div class="bloco"><h2>Trocar a senha</h2><form data-senha><div class="lado-a-lado">${campo('Senha atual', 'atual', '', { tipo: 'password', obrigatorio: true, auto: 'current-password' })}${campo('Senha nova', 'nova', '', { tipo: 'password', obrigatorio: true, auto: 'new-password', ajuda: 'Pelo menos 10 caracteres.' })}</div><p><button class="b">Trocar a senha</button></p></form></div>`);
   const f = $('[data-loja]', c); const lerHorarios = horarios($('[data-h]', f), loja.horarios, 'Sempre aberto. Com horário, o totem fecha e abre sozinho.');
   f.addEventListener('input', () => { aplicarCor(f.elements.cor.value); $('[data-pn]', f).textContent = f.elements.nome.value; pintar($('[data-pc]', f), realce(f.elements.chamada.value)); });
   formulario(f, async (d) => { await api('PATCH', P + 'loja', { nome: d.nome, chamada: d.chamada, cor: d.cor, modo: d.modo, nomeCliente: d.nomeCliente, ociosidadeS: Number(d.ociosidadeS), rodape: d.rodape, perguntarConsumo: Boolean(d.perguntarConsumo), caixa: Boolean(d.caixa), sugerir: Boolean(d.sugerir), observacoes: Boolean(d.observacoes), mostrarEspera: Boolean(d.mostrarEspera), horarios: lerHorarios() }); loja = await lerLoja(); avisar('Salvo. O totem já mudou.'); rota(); });
-  formulario($('[data-logo]', c), async (d) => { await api('PUT', P + 'logo', await reduzir(d.logo, 700, 'image/png'), { tipo: 'image/png', tempo: 60_000 }); avisar('Logo trocado.'); rota(); });
-  if ($('[data-sem-logo]', c)) $('[data-sem-logo]', c).onclick = async () => { await api('DELETE', P + 'logo').catch((e) => avisar(e.message)); rota(); };
+  // Só o bloco do logo muda: redesenhar a página apagaria o que já foi digitado nos outros campos.
+  const pintarLogo = () => {
+    const b = $('[data-bloco-logo]', c); pintar(b, blocoLogo());
+    formulario($('form', b), async (d) => { await api('PUT', P + 'logo', await reduzir(d.logo, 700, 'image/png'), { tipo: 'image/png', tempo: 60_000 }); loja = await lerLoja(); avisar('Logo trocado.'); pintarLogo(); });
+    if ($('[data-sem-logo]', b)) $('[data-sem-logo]', b).onclick = async () => { try { await api('DELETE', P + 'logo'); loja = await lerLoja(); pintarLogo(); } catch (e) { avisar(e.message); } };
+  };
+  pintarLogo();
   formulario($('[data-senha]', c), async (d, x) => { await api('POST', P + 'senha', d); x.reset(); avisar('Senha trocada. As outras sessões saíram.'); });
 }
 void comecar();

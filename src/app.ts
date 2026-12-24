@@ -199,7 +199,7 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
   painel('PATCH', '/promocoes/:id', async (c, l) => { promocoes.salvar(db, l.id, c.params.id, await c.corpo()); mudouCatalogo(l); return { ok: true }; });
   painel('DELETE', '/promocoes/:id', (c, l) => { promocoes.apagar(db, l.id, c.params.id); mudouCatalogo(l); return { ok: true }; });
   painel('GET', '/relatorio', (c, l) => { const d = Number(c.busca.get('dias') ?? 7); if (![1, 7, 30, 90].includes(d)) throw invalido('Período: 1, 7, 30 ou 90 dias.'); return inteligencia.relatorio(db, l.id, cfg.fuso, d); });
-  painel('GET', '/alertas', (_c, l) => ({ alertas: inteligencia.alertas(db, l.id, { aberto: lojas.aberta(l), erroPdv: l.sincronia.erro ?? null }) }));
+  painel('GET', '/alertas', (_c, l) => ({ alertas: inteligencia.alertas(db, l.id, { aberto: lojas.aberta(l), erroPdv: l.sincronia.erro ?? null, soCaixa: !l.config.caixa && lojas.temCaixa(l) }) }));
 
   painel('GET', '/pedidos', (c, l) => {
     const hoje = pedidos.diaDe(Date.now()); const dia = c.busca.get('dia') ?? hoje;
@@ -242,7 +242,7 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
     const produtos = cat.produtos.filter((p) => !p.categoria_id || naHora.has(p.categoria_id)); const usadas = new Set(produtos.map((p) => p.categoria_id)); const ativos = new Set(produtos.map((p) => p.id));
     return {
       versao, aparelho: { nome: a.nome, letra: a.letra, imprime: !!a.imprime }, dia, fuso: cfg.fuso, ultimoNumero: pedidos.ultimoNumero(a, dia),
-      loja: { nome: l.nome, ...l.config, aberto: lojas.aberta(l), abertoPdv: l.sincronia.aberto !== false, cupons: lojas.aceitaPromocao(l) && promocoes.listar(db, l.id).some((p) => p.tipo === 'cupom' && p.ativo), espera: l.config.mostrarEspera ? inteligencia.espera(db, l.id) : null, pix: meio !== null, pedeDocumento: meio?.pedeDocumento ?? false, codigosNoCupom: codigosNoCupom(l) },
+      loja: { nome: l.nome, ...l.config, caixa: lojas.temCaixa(l), aberto: lojas.aberta(l), abertoPdv: l.sincronia.aberto !== false, cupons: lojas.aceitaPromocao(l) && promocoes.listar(db, l.id).some((p) => p.tipo === 'cupom' && p.ativo), espera: l.config.mostrarEspera ? inteligencia.espera(db, l.id) : null, pix: meio !== null, pedeDocumento: meio?.pedeDocumento ?? false, codigosNoCupom: codigosNoCupom(l) },
       categorias: cat.categorias.filter((x) => usadas.has(x.id)).map(({ id, nome }) => ({ id, nome })),
       populares: inteligencia.populares(sabe, cfg.fuso, agora).filter((x) => ativos.has(x)).slice(0, 8),
       combina: Object.fromEntries(Object.entries(sabe.combina).filter(([x]) => ativos.has(x)).map(([x, ys]) => [x, ys.map((y) => y.id).filter((y) => ativos.has(y))]).filter(([, ys]) => ys.length)),

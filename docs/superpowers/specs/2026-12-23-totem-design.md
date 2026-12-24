@@ -32,6 +32,11 @@ Cartão/TEF, nota fiscal, câmera como leitor, assistente de IA pago.
 - Envio sem resposta não é repetido sozinho, a não ser que o PDV reconheça o pedido repetido.
 - Segredos cifrados no banco e nunca devolvidos à tela.
 - O endereço do PDV é digitado pelo lojista: rede interna só com `PERMITIR_REDE_LOCAL=1`.
+- O Modufy só aceita pedido de totem com o código que a loja gerou lá. O código vai cifrado para o banco e só segue
+  para o endereço onde foi cadastrado.
+- Sem nenhuma forma de pagar (Pix fora do ar e caixa desligado), o totem manda pagar no caixa e o painel avisa.
+- O painel apita e imprime pela lista de pedidos, não só pelo aviso ao vivo: o que chega com a conexão caída não passa
+  em silêncio.
 - Tela parada pergunta "ainda está aí?" e volta ao início apagando nome e CPF.
 
 ## Camada esperta (pedida depois, em 23/12/2026)

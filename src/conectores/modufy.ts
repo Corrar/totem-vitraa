@@ -1,25 +1,27 @@
 // Modufy: usa o cardápio online publicado da loja e a entrada de pedidos de totem dele
-// (POST /public/food/totem/:loja). Repetir o mesmo pedido devolve o que já existe.
+// (/public/food/totem/:loja), com o código que a loja gera lá em Cardápio. Repetir o mesmo pedido devolve o que já existe.
 import { Erro } from '../http.ts';
 import { FalhaDeSaida, requisitar } from '../saida.ts';
 import { type Pedido, senhaDe } from '../tipos.ts';
+import type { Cofre } from '../segredos.ts';
 import type { Conector, Importacao, SituacaoPix } from './tipos.ts';
 
-export interface ConfigModufy { tipo: 'modufy'; api: string; loja: string; cardapio: string }
+export interface ConfigModufy { tipo: 'modufy'; api: string; loja: string; cardapio: string; /** Selado no cofre. */ codigo: string }
 interface CardapioModufy {
   menu: { abertoAgora: boolean };
   categorias: { id: string; name: string; itens: { id: string; nome: string; descricao: string | null; preco: string | number; imagem: string | null; adicionais: { id: string; name: string; minSelect: number; maxSelect: number; modifiers: { id: string; name: string; price: string | number }[] }[] }[] }[];
-  totem?: { pix: boolean }; pagamentoPedeDocumento?: boolean;
 }
+interface TotemModufy { pix: boolean; pedeDocumento: boolean }
 interface PedidoModufy { numero: number; total: string | number; status: string; pagamento: { status: string; qrCode: string | null } | null }
 const centavos = (v: string | number) => Math.round(Number(v) * 100);
 class Recusa extends Error { readonly status: number; constructor(status: number, m: string) { super(m); this.status = status; } }
 
-export function modufy(c: ConfigModufy, permitirLocal: boolean): Conector {
+export function modufy(c: ConfigModufy, cofre: Cofre, permitirLocal: boolean): Conector {
   const base = c.api.replace(/\/+$/, '');
   const loja = encodeURIComponent(c.loja);
   async function chamar<T>(metodo: 'GET' | 'POST', caminho: string, corpo?: unknown): Promise<T> {
-    const r = await requisitar(`${base}/public/food${caminho}`, { metodo, corpo: corpo === undefined ? undefined : JSON.stringify(corpo), permitirLocal, tempoMs: 15_000, maxBytes: 8 * 1024 * 1024 });
+    const cabecalhos = caminho.startsWith('/totem/') && c.codigo ? { 'x-totem-codigo': cofre.abrir(c.codigo) } : undefined;
+    const r = await requisitar(`${base}/public/food${caminho}`, { metodo, cabecalhos, corpo: corpo === undefined ? undefined : JSON.stringify(corpo), permitirLocal, tempoMs: 15_000, maxBytes: 8 * 1024 * 1024 });
     let j: unknown;
     try { j = JSON.parse(r.texto); } catch { throw r.status >= 500 || r.status === 429 ? new FalhaDeSaida('O Modufy está indisponível.', true) : new Recusa(r.status, 'O endereço informado não é o da API do Modufy.'); }
     if (r.status >= 500 || r.status === 429) throw new FalhaDeSaida('O Modufy está indisponível.', true);
@@ -36,11 +38,14 @@ export function modufy(c: ConfigModufy, permitirLocal: boolean): Conector {
   return {
     idempotente: true,
     async importar(): Promise<Importacao> {
-      const d = await chamar<CardapioModufy>('GET', `/cardapio/${loja}/${encodeURIComponent(c.cardapio)}`);
+      const [d, t] = await Promise.all([chamar<CardapioModufy>('GET', `/cardapio/${loja}/${encodeURIComponent(c.cardapio)}`), chamar<TotemModufy>('GET', `/totem/${loja}`).catch((e) => {
+        if (e instanceof Recusa && e.status === 401) throw new Error('O Modufy não aceitou o código do totem. Gere outro lá, em Cardápio, e cole aqui.');
+        if (e instanceof Recusa && e.status === 404) throw new Error('Este Modufy ainda não aceita totem. Atualize o Modufy para a versão com pedidos de totem.');
+        throw e;
+      })]);
       if (!Array.isArray(d.categorias)) throw new Error('O endereço informado não é o da API do Modufy.');
-      if (!d.totem) throw new Error('Este Modufy ainda não aceita totem. Atualize o Modufy para a versão com pedidos de totem.');
       return {
-        aberto: d.menu.abertoAgora, pix: d.totem.pix, pedeDocumento: d.pagamentoPedeDocumento === true,
+        aberto: d.menu.abertoAgora, pix: t.pix === true, pedeDocumento: t.pedeDocumento === true,
         catalogo: {
           categorias: d.categorias.map((x) => ({ externo: x.id, nome: x.name })),
           produtos: d.categorias.flatMap((x) => x.itens.map((i) => ({

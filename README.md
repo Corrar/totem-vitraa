@@ -78,7 +78,8 @@ Bluetooth em modo teclado funciona na tela de produtos sem configurar nada.
 
 ## Ligar ao PDV
 
-**1. Modufy.** Informe o endereço da API, a loja e o cardápio. Produtos, preços e Pix vêm de lá; os pedidos entram
+**1. Modufy.** Informe o endereço da API, a loja, o cardápio e o código do totem (no Modufy, em *Cardápio*, toque em
+*Gerar código*). O código fica cifrado aqui e só vale para pedidos de totem. Produtos, preços e Pix vêm de lá; os pedidos entram
 na cozinha. Promoção e cupom ficam desligados, porque quem manda no preço é o Modufy. Precisa da versão do Modufy
 com as rotas de totem.
 

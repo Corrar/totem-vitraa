@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import { transacao } from './banco.ts';
 import * as catalogo from './catalogo.ts';
@@ -48,7 +49,7 @@ export class Pedidos {
   /** Falha de outro dia não pode sumir só porque virou a meia-noite. */
   comProblema(loja: string): Pedido[] { return this.db.prepare(`SELECT * FROM pedidos WHERE loja_id = ? AND envio IN ('falhou','incerto') AND estado <> 'cancelado' ORDER BY criado_em DESC LIMIT 200`).all(loja).map((x) => this.abrir(x)!); }
   /** Virou a meia-noite com pedido na cozinha: ele continua na lista até alguém fechar. */
-  deOntem(loja: string, dia: string): Pedido[] { return this.db.prepare(`SELECT * FROM pedidos WHERE loja_id = ? AND estado = 'confirmado' AND dia < ? AND criado_em > ? ORDER BY criado_em DESC LIMIT 200`).all(loja, dia, Date.now() - 6 * 3_600_000).map((x) => this.abrir(x)!); }
+  deOntem(loja: string, dia: string): Pedido[] { return this.db.prepare(`SELECT * FROM pedidos WHERE loja_id = ? AND estado = 'confirmado' AND dia < ? AND max(criado_em, coalesce(pago_em, 0)) > ? ORDER BY criado_em DESC LIMIT 200`).all(loja, dia, Date.now() - 6 * 3_600_000).map((x) => this.abrir(x)!); }
   ultimoNumero(a: Aparelho, dia: string): number { return (this.db.prepare('SELECT coalesce(max(numero), 0) n FROM pedidos WHERE loja_id = ? AND letra = ? AND dia = ?').get(a.loja_id, a.letra, dia) as { n: number }).n; }
   private avisar(p: Pick<Pedido, 'id' | 'loja_id' | 'aparelho_id'>, novo = false) {
     this.eventos.avisar(`loja:${p.loja_id}`, 'pedido', { id: p.id, novo });
@@ -129,7 +130,7 @@ export class Pedidos {
       avisos.push(`O cliente viu ${reais(totalVisto)}; pelos preços de agora dá ${reais(total)}.`);
     }
     // Cupom que cobre tudo: não há o que pagar, então a falta do caixa não impede de concluir.
-    if (pagamento === 'caixa' && total > 0 && !loja.config.caixa && !semInternet) throw conflito('SEM_CAIXA', 'Esta loja só recebe por Pix no totem.');
+    if (pagamento === 'caixa' && total > 0 && !this.lojas.temCaixa(loja) && !semInternet) throw conflito('SEM_CAIXA', 'Esta loja só recebe por Pix no totem.');
     const meio = pagamento === 'pix' ? this.lojas.meioPix(loja) : null;
     if (pagamento === 'pix') {
       if (!meio) throw conflito('SEM_PIX', 'O Pix não está disponível agora. Pague no caixa.');
@@ -145,7 +146,7 @@ export class Pedidos {
       // Sem internet, a senha já está na mão do cliente. Com internet, quem fecha o número é o servidor.
       const pedido = b.numero === undefined ? 0 : inteiro(b.numero, 'Número', 1, 99_999);
       const numero = semInternet && pedido ? pedido : Math.max(pedido, ultimo + 1);
-      if (semInternet && this.db.prepare('SELECT 1 FROM pedidos WHERE loja_id = ? AND letra = ? AND dia = ? AND numero = ?').get(a.loja_id, a.letra, dia, numero)) avisos.push('Esta senha saiu para dois pedidos. Confira pelos itens.');
+      if (semInternet && this.db.prepare("SELECT 1 FROM pedidos WHERE loja_id = ? AND letra = ? AND dia = ? AND numero = ? AND NOT (estado = 'cancelado' AND envio = 'falhou')").get(a.loja_id, a.letra, dia, numero)) avisos.push('Esta senha saiu para dois pedidos. Confira pelos itens.');
       baixou = this.baixar(a.loja_id, itens);
       this.db.prepare(`INSERT INTO pedidos (id, loja_id, aparelho_id, letra, numero, dia, consumo, nome, documento, itens, total, pagamento, estado, pix_expira, sem_internet, avisos, criado_em, desconto, cupom_id, cupom, envio, pago_em)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, a.loja_id, a.id, a.letra, numero, dia, consumo, nome, documento, JSON.stringify(itens), total, pagamento,
@@ -194,7 +195,11 @@ export class Pedidos {
     clearTimeout(t);
     if (r?.tipo !== 'recusado' || !r.culpaDoPedido) return;
     this.mudar(id, ['confirmado'], 'cancelado');
-    void this.lojas.sincronizar(this.ler(id)!.loja_id).catch(() => undefined);
+    const loja = this.ler(id)!.loja_id;
+    // O PDV recusou, então nada nasceu lá: solta o identificador. Se esta resposta se perder na rede, o
+    // totem dá a senha e manda o mesmo pedido pela fila, que precisa entrar de novo, e não achar este cancelado.
+    this.db.prepare('UPDATE pedidos SET id = ? WHERE id = ?').run(randomUUID(), id);
+    void this.lojas.sincronizar(loja).catch(() => undefined);
     throw conflito('PEDIDO_RECUSADO', r.erro);
   }
 
@@ -274,10 +279,12 @@ export class Pedidos {
       let meio = p.pix ? this.lojas.meioPix(l, p.pix.origem) : null;
       const visto = Boolean(p.pix?.copiaECola);
       if (meio && p.pix?.conta && p.pix.conta !== meio.conta) meio = null;
-      const desistiu = !meio && visto ? 'A conta do Pix mudou antes de eu conferir este pagamento. Veja no extrato da conta antiga se ele entrou.' : agora - p.criado_em > 2 * DIA_MS ? 'Não consegui conferir se este Pix foi pago. Veja no extrato.' : null;
-      if (!meio || desistiu) { if (desistiu && visto) this.anotar(id, desistiu); this.mudar(id, ['aguardando_pagamento', 'cancelando'], 'cancelado'); return; }
+      if (!meio) { if (visto) this.anotar(id, 'A conta do Pix mudou antes de eu conferir este pagamento. Veja no extrato da conta antiga se ele entrou.'); this.mudar(id, ['aguardando_pagamento', 'cancelando'], 'cancelado'); return; }
       const antes = JSON.stringify(p.pix);
-      let s: SituacaoPix = p.estado === 'cancelando' ? await meio.cancelar(p) : await meio.consultar(p);
+      // Depois de dois dias sem resposta, desiste; mas pergunta antes: o servidor pode ter ficado o fim de semana desligado.
+      const velho = agora - p.criado_em > 2 * DIA_MS; let s: SituacaoPix;
+      try { s = p.estado === 'cancelando' ? await meio.cancelar(p) : await meio.consultar(p); } catch (e) { if (!velho) throw e; s = 'pendente'; }
+      if (velho && s === 'pendente') { if (visto) this.anotar(id, 'Não consegui conferir se este Pix foi pago. Veja no extrato.'); s = 'cancelado'; p.estado = 'cancelando'; }
       if (JSON.stringify(p.pix) !== antes) this.db.prepare('UPDATE pedidos SET pix = ? WHERE id = ?').run(JSON.stringify(p.pix), id);
       // Cobrança que caiu no provedor: o pedido que nasceu junto lá também precisa sair.
       if (s === 'cancelado' && p.estado === 'aguardando_pagamento') { this.mudar(id, ['aguardando_pagamento'], 'cancelando'); s = await meio.cancelar(p); }

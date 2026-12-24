@@ -98,12 +98,13 @@ export function relatorio(db: Banco, loja: string, fuso: string, dias: number, a
 }
 
 /** O que precisa de alguém AGORA. */
-export function alertas(db: Banco, loja: string, x: { aberto: boolean; erroPdv: string | null }, agora = Date.now()) {
+export function alertas(db: Banco, loja: string, x: { aberto: boolean; erroPdv: string | null; soCaixa?: boolean }, agora = Date.now()) {
   const r: { nivel: 'grave' | 'atencao'; texto: string; onde: string }[] = [];
   const parados = (db.prepare(`SELECT count(*) n FROM pedidos WHERE loja_id = ? AND envio IN ('falhou','incerto') AND estado <> 'cancelado'`).get(loja) as { n: number }).n;
   if (parados) r.push({ nivel: 'grave', texto: `${parados} ${parados === 1 ? 'pedido não chegou' : 'pedidos não chegaram'} ao PDV.`, onde: 'pedidos' });
   const fila = db.prepare(`SELECT count(*) n FROM pedidos WHERE loja_id = ? AND envio = 'pendente' AND tentativas >= 2`).get(loja) as { n: number };
   if (fila.n) r.push({ nivel: 'atencao', texto: `O PDV não está respondendo: ${fila.n} na fila. Tento de novo sozinho.`, onde: 'pedidos' });
+  if (x.soCaixa) r.push({ nivel: 'atencao', texto: 'O Pix não está disponível: por enquanto o totem manda pagar no caixa.', onde: 'pix' });
   if (x.erroPdv) r.push({ nivel: 'atencao', texto: `Os produtos do PDV não atualizam: ${x.erroPdv}`, onde: 'produtos' });
   if (x.aberto) for (const a of db.prepare('SELECT nome, visto_em FROM aparelhos WHERE loja_id = ? AND revogado_em IS NULL AND visto_em IS NOT NULL AND visto_em < ? AND visto_em > ?').all(loja, agora - 5 * 60_000, agora - 2 * DIA_MS) as { nome: string; visto_em: number }[]) r.push({ nivel: 'atencao', texto: `${a.nome} está sem conexão há ${Math.round((agora - a.visto_em) / 60_000) < 120 ? `${Math.round((agora - a.visto_em) / 60_000)} minutos` : `${Math.round((agora - a.visto_em) / 3_600_000)} horas`}.`, onde: 'aparelhos' });
   const zerados = db.prepare('SELECT nome, estoque FROM produtos WHERE loja_id = ? AND ativo = 1 AND pausado = 0 AND estoque IS NOT NULL AND estoque <= 5 ORDER BY estoque LIMIT 6').all(loja) as { nome: string; estoque: number }[];

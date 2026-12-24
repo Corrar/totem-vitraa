@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { conferirModelo, generico, preencher } from '../src/conectores/generico.ts';
 import { origem } from '../src/http.ts';
+import { Cofre } from '../src/segredos.ts';
 import { ate, esquecerConferencia, pdv, subir, uuid } from './ajuda.ts';
 
 async function comMp() {
@@ -108,4 +109,31 @@ test('virou o dia: o pedido que está na cozinha continua na lista de hoje', asy
 });
 test('o service worker pode buscar a foto que está no endereço do PDV', async () => {
   const a = await subir(); try { assert.match((await fetch(`${a.base}/totem/sw.js`)).headers.get('content-security-policy')!, /connect-src 'self' https: http:/); assert.doesNotMatch((await fetch(`${a.base}/totem/`)).headers.get('content-security-policy')!, /connect-src/); } finally { await a.fim(); }
+});
+test('servidor desligado o fim de semana: o Pix pago aparece; o que não responde é que se desiste', async () => {
+  const x = await comMp(); const passam = (id: string, h: number) => x.a.app.lojas.db.prepare('UPDATE pedidos SET criado_em = criado_em - ?, pix_expira = pix_expira - ?, dia = ? WHERE id = ?').run(h * 3_600_000, h * 3_600_000, '2020-01-03', id);
+  const rodar = (id: string) => ate(async () => { esquecerConferencia(x.a.app); await x.a.app.pedidos.rodada(); return ['confirmado', 'cancelado'].includes(x.a.app.pedidos.ler(id)!.estado); });
+  try {
+    const p = (await x.pedir({ itens: [{ produtoId: x.prod, quantidade: 1 }], totalVisto: 1000 })).json.id; const q = (await x.pedir({ itens: [{ produtoId: x.prod, quantidade: 1 }], totalVisto: 1000 })).json.id; passam(p, 60); passam(q, 60); Object.assign(x.cob.get('1'), { status: 'approved', transaction_amount: 10 });
+    await rodar(p); await rodar(q); assert.equal(x.a.app.pedidos.ler(p)!.estado, 'confirmado'); assert.ok(x.a.app.pedidos.ler(p)!.pago_em); assert.equal(x.a.app.pedidos.ler(q)!.estado, 'cancelado');
+    assert.ok((await x.dono.ok('GET', '/api/painel/pedidos')).pedidos.some((y: any) => y.id === p), 'pago agora: aparece na lista de hoje, e não só na da sexta');
+    const r = (await x.pedir({ itens: [{ produtoId: x.prod, quantidade: 1 }], totalVisto: 1000 })).json.id; passam(r, 60); x.e.recusaToken = x.token('a'); await rodar(r); assert.equal(x.a.app.pedidos.ler(r)!.estado, 'cancelado'); assert.match(x.a.app.pedidos.ler(r)!.avisos.join(), /Veja no extrato/);
+  } finally { await x.fim(); }
+});
+test('a chave dos segredos mudou: painel e totem abrem, e dá para digitar o token de novo', async () => {
+  const x = await comMp();
+  try {
+    (x.a.app.lojas as unknown as { cofre: Cofre }).cofre = new Cofre(Buffer.alloc(32, 7));
+    assert.equal((await x.dono.chamar('GET', '/api/painel/loja')).status, 200); assert.equal((await x.t.chamar('GET', '/api/totem/estado')).status, 200);
+    assert.equal((await x.pedir()).status, 502, 'o Pix falha com aviso'); assert.equal((await x.pedir({ pagamento: 'caixa' })).status, 200);
+    await x.dono.ok('PUT', '/api/painel/pix', { token: x.token('a') }); assert.equal((await x.pedir({ itens: [{ produtoId: x.prod, quantidade: 1 }], totalVisto: 1000 })).status, 200);
+  } finally { await x.fim(); }
+});
+test('planilha sem código com nomes repetidos: importar de novo atualiza, não duplica nem troca um pelo outro', async () => {
+  const a = await subir(); const d = await a.loja();
+  try {
+    const manda = (t: string) => d.ok('POST', '/api/painel/planilha?aplicar=1&desativarFora=1', new Uint8Array(Buffer.from(t))); const ver = async () => { const c = await d.ok('GET', '/api/painel/catalogo'); return c.produtos.map((p: any) => [p.id, p.preco, c.categorias.find((x: any) => x.id === p.categoria_id)?.nome]).sort(); };
+    await manda('Nome;Preço;Categoria\nPequeno;5,00;Suco\nPequeno;9,00;Açaí\n'); const antes = await ver(); assert.equal(antes.length, 2);
+    const r = await manda('Nome;Preço;Categoria\nPequeno;9,00;Açaí\nPequeno;5,00;Suco\n'); assert.deepEqual([r.novos, r.alterados, r.desativados], [0, 2, 0]); assert.deepEqual(await ver(), antes);
+  } finally { await a.fim(); }
 });

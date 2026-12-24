@@ -22,10 +22,11 @@ type Cru = Omit<Produto, 'adicionais' | 'etiquetas'> & { adicionais: string; eti
 const abrir = (p: Cru): Produto => ({ ...p, adicionais: JSON.parse(p.adicionais) as Grupo[], etiquetas: JSON.parse(p.etiquetas) as string[] });
 
 export function listar(db: Banco, loja: string) {
-  return {
-    categorias: (db.prepare('SELECT id, nome, posicao, horarios, externo FROM categorias WHERE loja_id = ? AND ativo = 1 ORDER BY posicao, rowid').all(loja) as { id: string; nome: string; posicao: number; horarios: string; externo: string | null }[]).map((c) => ({ ...c, horarios: JSON.parse(c.horarios) as Janela[] })),
-    produtos: (db.prepare(`SELECT ${COLUNAS} FROM produtos WHERE loja_id = ? AND ativo = 1 ORDER BY posicao, rowid`).all(loja) as unknown as Cru[]).map(abrir),
-  };
+  const categorias = (db.prepare('SELECT id, nome, posicao, horarios, externo FROM categorias WHERE loja_id = ? AND ativo = 1 ORDER BY posicao, rowid').all(loja) as { id: string; nome: string; posicao: number; horarios: string; externo: string | null }[]).map((c) => ({ ...c, horarios: JSON.parse(c.horarios) as Janela[] }));
+  const vivas = new Set(categorias.map((c) => c.id));
+  // A categoria do PDV saiu, mas o produto cadastrado aqui continua: fica sem categoria, e não invisível.
+  const produtos = (db.prepare(`SELECT ${COLUNAS} FROM produtos WHERE loja_id = ? AND ativo = 1 ORDER BY posicao, rowid`).all(loja) as unknown as Cru[]).map(abrir).map((p) => (p.categoria_id && !vivas.has(p.categoria_id) ? { ...p, categoria_id: null } : p));
+  return { categorias, produtos };
 }
 /** Inclui os apagados: o pedido feito sem internet pode trazer um produto que saiu do cardápio. */
 export function produto(db: Banco, loja: string, id: string): Produto | null {
@@ -120,19 +121,25 @@ export function apagarCategoria(db: Banco, loja: string, id: string) {
 
 /** O que a planilha vai fazer, sem fazer: acha o produto pelo código de barras e, sem ele, pelo nome. */
 export function planejar(db: Banco, loja: string, linhas: LinhaPlanilha[], problemas: ProblemaPlanilha[]) {
-  const todos = listar(db, loja).produtos, atuais = todos.filter((p) => !p.externo);
+  const { produtos: todos, categorias } = listar(db, loja), atuais = todos.filter((p) => !p.externo);
   const doPdv = new Set(todos.filter((p) => p.externo && p.codigo).map((p) => p.codigo!));
-  const porCodigo = new Map(atuais.filter((p) => p.codigo).map((p) => [p.codigo!, p])), porNome = new Map(atuais.map((p) => [p.nome.toLowerCase(), p]));
-  const ruins = [...problemas]; const vistos = new Set<string>(); const destino = new Map<LinhaPlanilha, Produto | null>();
+  const porCodigo = new Map(atuais.filter((p) => p.codigo).map((p) => [p.codigo!, p]));
+  const nomeCat = new Map(categorias.map((c) => [c.id, c.nome.toLowerCase()])); const porNome = new Map<string, Produto[]>(); for (const p of atuais) porNome.set(p.nome.toLowerCase(), [...porNome.get(p.nome.toLowerCase()) ?? [], p]);
+  const ruins = [...problemas]; const vistos = new Set<string>(); const porAchar: LinhaPlanilha[] = []; const destino = new Map<LinhaPlanilha, Produto | null>();
   // O código primeiro, em todas as linhas: um nome igual não pode tomar o produto que outra linha acha pelo código.
   for (const l of linhas) { const p = l.codigo ? porCodigo.get(l.codigo) : undefined; if (p) { destino.set(l, p); vistos.add(p.id); } }
   for (const l of linhas) {
     if (destino.has(l)) continue;
     if (l.codigo && doPdv.has(l.codigo)) { ruins.push({ linha: l.linha, motivo: `o código ${l.codigo} já vem do PDV`, nome: l.nome, codigo: l.codigo }); continue; }
-    // Mesmo nome com outro código é outro produto (tamanhos diferentes, por exemplo).
-    const m = porNome.get(l.nome.toLowerCase()); const p = m && !vistos.has(m.id) && (!l.codigo || !m.codigo) ? m : null;
-    destino.set(l, p); if (p) vistos.add(p.id);
+    porAchar.push(l);
   }
+  // Mesmo nome com outro código é outro produto (tamanhos diferentes, por exemplo). Nome repetido se resolve pela
+  // categoria e, no que sobrar, pela ordem: "Pequeno" de suco e "Pequeno" de açaí não trocam de lugar.
+  const livre = (l: LinhaPlanilha, serve: (p: Produto) => boolean) => porNome.get(l.nome.toLowerCase())?.find((p) => !vistos.has(p.id) && (!l.codigo || !p.codigo) && serve(p));
+  for (const serve of [(l: LinhaPlanilha) => (p: Produto) => (nomeCat.get(p.categoria_id ?? '') ?? '') === (l.categoria ?? '').toLowerCase(), () => () => true]) {
+    for (const l of porAchar) { if (destino.has(l)) continue; const p = livre(l, serve(l)); if (p) { destino.set(l, p); vistos.add(p.id); } }
+  }
+  for (const l of porAchar) if (!destino.has(l)) destino.set(l, null);
   // Linha com problema está na planilha: o produto dela não pode sair como se tivesse sido tirado.
   const citados = new Set(ruins.flatMap((x) => [x.codigo && `c${x.codigo}`, x.nome && `n${x.nome.toLowerCase()}`]));
   const saem = atuais.filter((p) => !vistos.has(p.id) && !(p.codigo && citados.has(`c${p.codigo}`)) && !citados.has(`n${p.nome.toLowerCase()}`));
@@ -191,7 +198,8 @@ export function aplicarExterno(db: Banco, loja: string, c: CatalogoExterno, soDe
     return { produtos: c.produtos.length, mudou: JSON.stringify(listar(db, loja)) !== antes };
   });
 }
-/** Trocar de PDV: o catálogo que veio do anterior sai. */
+/** Trocar de PDV: o catálogo que veio do anterior sai. O id curto ("1", "42") também existe no próximo PDV, com outro
+ *  produto: solta o vínculo, para ele não herdar foto, estoque e etiqueta. O id longo (UUID) só volta no mesmo PDV. */
 export function esquecerExterno(db: Banco, loja: string) {
-  transacao(db, () => { db.prepare('UPDATE produtos SET ativo = 0 WHERE loja_id = ? AND externo IS NOT NULL').run(loja); db.prepare('UPDATE categorias SET ativo = 0 WHERE loja_id = ? AND externo IS NOT NULL').run(loja); trazerGuardados(db, loja); });
+  transacao(db, () => { for (const t of ['produtos', 'categorias']) db.prepare(`UPDATE ${t} SET ativo = 0, externo = CASE WHEN length(externo) < 32 THEN NULL ELSE externo END WHERE loja_id = ? AND externo IS NOT NULL`).run(loja); trazerGuardados(db, loja); });
 }

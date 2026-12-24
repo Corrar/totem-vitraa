@@ -23,6 +23,9 @@ const url = (v: unknown, campo: string): string => {
   return t;
 };
 
+/** Onde fica o catálogo, sem o que vem depois do `?`: trocar só a chave no endereço não é trocar de PDV. */
+const lugar = (u: string) => { const x = new URL(u); return x.host + x.pathname; };
+
 export class Lojas {
   private readonly sincronizando = new Map<string, Promise<Sincronia>>();
   readonly db: Banco; readonly cfg: Config; readonly cofre: Cofre; private readonly eventos: Eventos;
@@ -37,7 +40,7 @@ export class Lojas {
   aceitaPromocao(l: Loja): boolean { return l.conector.tipo !== 'modufy'; }
   aberta(l: Loja, ms = Date.now()): boolean { return l.sincronia.aberto !== false && dentro(l.config.horarios, this.cfg.fuso, ms); }
   conector(l: Loja): Conector {
-    if (l.conector.tipo === 'modufy') return modufy(l.conector, this.cfg.permitirRedeLocal);
+    if (l.conector.tipo === 'modufy') return modufy(l.conector, this.cofre, this.cfg.permitirRedeLocal);
     if (l.conector.tipo === 'generico') return generico(l.conector, this.cofre, this.cfg.permitirRedeLocal);
     return { idempotente: false };
   }
@@ -46,9 +49,13 @@ export class Lojas {
     const c = this.conector(l);
     if (c.pix && origem !== 'mercadopago') return l.sincronia.pix || origem ? { ...c.pix, conta: l.conector.tipo === 'modufy' ? `${l.conector.api} ${l.conector.loja}` : undefined, pedeDocumento: l.sincronia.pedeDocumento === true } : null;
     if (origem === 'conector' || !l.pix) return null;
-    const mp = new MercadoPago(this.cfg.mercadoPagoUrl, this.cofre.abrir(l.pix.token));
-    return { origem: 'mercadopago', conta: l.pix.conta, pedeDocumento: false, criar: (p) => mp.criar(p, l.nome), consultar: (p) => mp.consultar(p), cancelar: (p) => mp.cancelar(p) };
+    // O segredo só se abre na hora de usar: com a chave trocada, a tela de Pix precisa abrir para o lojista digitá-lo de novo.
+    const token = l.pix.token; const mp = () => new MercadoPago(this.cfg.mercadoPagoUrl, this.cofre.abrir(token));
+    return { origem: 'mercadopago', conta: l.pix.conta, pedeDocumento: false, criar: async (p) => mp().criar(p, l.nome), consultar: async (p) => mp().consultar(p), cancelar: async (p) => mp().cancelar(p) };
   }
+
+  /** Sem Pix, o caixa vale mesmo desligado: senão o totem ficaria aberto sem nenhuma forma de pagar. */
+  temCaixa(l: Loja): boolean { return l.config.caixa || !this.meioPix(l); }
 
   salvarConfig(l: Loja, b: Record<string, unknown>) {
     const c = l.config;
@@ -80,7 +87,14 @@ export class Lojas {
   lerConector(l: Loja, b: Record<string, unknown>): ConfigConector {
     const tipo = umDe(b.tipo, 'PDV', ['cupom', 'modufy', 'generico'] as const);
     if (tipo === 'cupom') return { tipo };
-    if (tipo === 'modufy') return { tipo, api: url(b.api, 'Endereço da API do Modufy').replace(/\/+$/, ''), loja: texto(b.loja, 'Identificador da loja', 80), cardapio: texto(b.cardapio, 'Cardápio', 80) };
+    if (tipo === 'modufy') {
+      const api = url(b.api, 'Endereço da API do Modufy').replace(/\/+$/, ''); const codigo = opcional(b.codigo, 'Código do totem', 200); const antes = l.conector.tipo === 'modufy' ? l.conector : null;
+      if (codigo && /[^\x21-\x7e]/.test(codigo)) throw invalido('Código do totem: tem um caractere inválido. Copie de novo no Modufy.');
+      if (!codigo && !antes?.codigo) throw invalido('Código do totem: gere no Modufy, em Cardápio, e cole aqui.');
+      // O código guardado só segue para onde já ia.
+      if (!codigo && new URL(antes!.api).origin !== new URL(api).origin) throw invalido('Código do totem: o endereço mudou, informe o código de novo.');
+      return { tipo, api, loja: texto(b.loja, 'Identificador da loja', 80), cardapio: texto(b.cardapio, 'Cardápio', 80), codigo: codigo ? this.cofre.selar(codigo) : antes!.codigo };
+    }
     const antigo = l.conector.tipo === 'generico' ? l.conector : null;
     const precoEm = umDe(b.precoEm, 'Formato do preço', ['reais', 'centavos'] as const);
     let autenticacao: ConfigGenerico['autenticacao'] = null;
@@ -119,6 +133,7 @@ export class Lojas {
   }
   verConector(l: Loja) {
     const c = l.conector;
+    if (c.tipo === 'modufy') return { ...c, codigo: Boolean(c.codigo) };
     if (c.tipo !== 'generico') return c;
     return { ...c, autenticacao: c.autenticacao && { cabecalho: c.autenticacao.cabecalho, guardada: true }, assinatura: c.assinatura !== null };
   }
@@ -130,7 +145,8 @@ export class Lojas {
   /** Trocar de conta no meio de um pagamento perderia a confirmação. Se a conta atual já não responde, não há o que esperar. */
   private async esperarPix(l: Loja) {
     if (!l.pix || !this.pixAberto(l.id, 'mercadopago')) return;
-    const recusado = await new MercadoPago(this.cfg.mercadoPagoUrl, this.cofre.abrir(l.pix.token)).conta().then(() => false, (e) => e instanceof RecusaPix && e.semAcesso);
+    let token: string; try { token = this.cofre.abrir(l.pix.token); } catch { return; }
+    const recusado = await new MercadoPago(this.cfg.mercadoPagoUrl, token).conta().then(() => false, (e) => e instanceof RecusaPix && e.semAcesso);
     if (!recusado) throw this.emAndamento();
   }
   /** Só grava o que respondeu: um PDV mal configurado não derruba o totem que está vendendo. */
@@ -138,7 +154,7 @@ export class Lojas {
     const c = this.conector({ ...l, conector: novo });
     const imp = c.importar ? await c.importar().catch((e: Error) => { throw new Erro(422, 'PDV_NAO_RESPONDEU', e.message); }) : null;
     const agora = this.obter(l.id);
-    const outro = agora.conector.tipo !== novo.tipo || (novo.tipo === 'modufy' && agora.conector.tipo === 'modufy' && (agora.conector.api !== novo.api || agora.conector.loja !== novo.loja || agora.conector.cardapio !== novo.cardapio)) || (novo.tipo === 'generico' && !novo.catalogo);
+    const outro = agora.conector.tipo !== novo.tipo || (novo.tipo === 'modufy' && agora.conector.tipo === 'modufy' && (agora.conector.api !== novo.api || agora.conector.loja !== novo.loja || agora.conector.cardapio !== novo.cardapio)) || (novo.tipo === 'generico' && (!novo.catalogo || (agora.conector.tipo === 'generico' && agora.conector.catalogo !== null && lugar(agora.conector.catalogo.url) !== lugar(novo.catalogo.url))));
     if (outro && this.pixAberto(l.id, 'conector')) throw this.emAndamento();
     if (outro) catalogo.esquecerExterno(this.db, l.id);
     const sincronia: Sincronia = imp ? { em: Date.now(), erro: null, aberto: imp.aberto, pix: imp.pix, pedeDocumento: imp.pedeDocumento, ...{ produtos: catalogo.aplicarExterno(this.db, l.id, imp.catalogo, novo.tipo === 'modufy').produtos } } : {};
