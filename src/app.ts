@@ -262,12 +262,15 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
     return { codigo, desconto };
   });
   /** Contagem anônima do que acontece na tela: é o que alimenta as dicas do relatório. */
+  const lotes = new Map<string, string[]>();
   totem('POST', '/passos', async (c, a) => {
     limites.passos.usar(a.id); const b = await c.corpo(); const passos: Record<string, number> = {};
     for (const [k, n] of Object.entries(objeto(b.passos ?? {}, 'Passos'))) passos[umDe(k, 'Passo', inteligencia.PASSOS)] = inteiro(n, 'Passo', 1, 1000);
     if (b.buscas !== undefined && (!Array.isArray(b.buscas) || b.buscas.length > 20)) throw invalido('Buscas: lista inválida.');
     const buscas = ((b.buscas ?? []) as unknown[]).map((x) => texto(x, 'Busca', 30).toLowerCase());
-    transacao(db, () => inteligencia.contar(db, a.loja_id, pedidos.diaDe(Date.now()), passos, buscas)); return { ok: true };
+    // O totem repete o lote quando a resposta se perde no caminho: o que já entrou não conta de novo.
+    const lote = b.lote === undefined ? null : texto(b.lote, 'Lote', 40), vistos = lotes.get(a.id) ?? []; if (lote && vistos.includes(lote)) return { ok: true };
+    transacao(db, () => inteligencia.contar(db, a.loja_id, pedidos.diaDe(Date.now()), passos, buscas)); if (lote) lotes.set(a.id, [...vistos, lote].slice(-20)); return { ok: true };
   });
 
   // ── TV de senhas ──

@@ -24,6 +24,8 @@ inventada, com 60 dias de vendas. O totem fica em `/totem/` e a TV de senhas em 
 
 ![Produtos no painel da loja](docs/imagens/painel.png)
 
+**Só para ver o desenho**, sem instalar nada: `npm run vitrine` monta a pasta `vitrine/`, uma página parada com o totem de verdade, o cardápio da demonstração e pedido e Pix de mentira. É ela que o `vercel.json` publica. O sistema que atende a loja precisa do servidor e do banco: siga a próxima parte.
+
 ## Colocar para valer
 
 ```sh

@@ -82,7 +82,9 @@ test('TV de senhas: vincula à parte, vê só senha e primeiro nome, e não aces
 });
 test('relatório soma certo, dá dica com base em número e não vê outra loja', async () => {
   const x = await loja(); const [xis, bat] = [await x.criar('Xis', 100), await x.criar('Batata', 100)]; for (let i = 0; i < 12; i++) x.vender([xis, bat]); for (let i = 0; i < 20; i++) x.vender([bat]); for (let i = 0; i < 20; i++) x.vender([await Promise.resolve('outro')]);
-  await x.t.ok('POST', '/api/totem/passos', { passos: { foi_pagar: 40, terminou: 10 }, buscas: ['açaí', 'Açaí', 'açaí'] }); assert.equal((await x.t.chamar('POST', '/api/totem/passos', { passos: { hackear: 1 } })).status, 400);
+  await x.t.ok('POST', '/api/totem/passos', { lote: 'um', passos: { foi_pagar: 40, terminou: 10 }, buscas: ['açaí', 'Açaí', 'açaí'] });
+  await x.t.ok('POST', '/api/totem/passos', { lote: 'um', passos: { foi_pagar: 40, terminou: 40 } }); // a resposta se perdeu e o totem mandou de novo: não conta duas vezes
+  assert.equal((await x.t.chamar('POST', '/api/totem/passos', { passos: { hackear: 1 } })).status, 400);
   const r = await x.dono.ok('GET', '/api/painel/relatorio?dias=7'); assert.equal(r.pedidos, 52); assert.equal(r.total, 6400); assert.equal(r.serie.length, 7); assert.equal(r.serie.reduce((s: number, d: any) => s + d.total, 0), 6400); assert.equal(r.porHora.reduce((s: number, n: number) => s + n, 0), 52);
   const d = r.dicas.join('\n'); assert.match(d, /Quem pede Xis leva Batata em 100%/); assert.match(d, /“açaí” 3 vezes/); assert.match(d, /75% desistem/);
   const y = await loja(); const vazio = await y.dono.ok('GET', '/api/painel/relatorio?dias=30'); assert.equal(vazio.total, 0); assert.deepEqual(vazio.dicas, []); assert.equal((await y.dono.chamar('GET', '/api/painel/relatorio?dias=5')).status, 400);
