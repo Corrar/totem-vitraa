@@ -38,11 +38,13 @@ export function modufy(c: ConfigModufy, cofre: Cofre, permitirLocal: boolean): C
   return {
     idempotente: true,
     async importar(): Promise<Importacao> {
-      const [d, t] = await Promise.all([chamar<CardapioModufy>('GET', `/cardapio/${loja}/${encodeURIComponent(c.cardapio)}`), chamar<TotemModufy>('GET', `/totem/${loja}`).catch((e) => {
+      // Primeiro o cardápio: loja digitada errada também dá 404 no totem, e a mensagem de lá mandaria atualizar o Modufy.
+      const d = await chamar<CardapioModufy>('GET', `/cardapio/${loja}/${encodeURIComponent(c.cardapio)}`);
+      const t = await chamar<TotemModufy>('GET', `/totem/${loja}`).catch((e) => {
         if (e instanceof Recusa && e.status === 401) throw new Error('O Modufy não aceitou o código do totem. Gere outro lá, em Cardápio, e cole aqui.');
         if (e instanceof Recusa && e.status === 404) throw new Error('Este Modufy ainda não aceita totem. Atualize o Modufy para a versão com pedidos de totem.');
         throw e;
-      })]);
+      });
       if (!Array.isArray(d.categorias)) throw new Error('O endereço informado não é o da API do Modufy.');
       return {
         aberto: d.menu.abertoAgora, pix: t.pix === true, pedeDocumento: t.pedeDocumento === true,
