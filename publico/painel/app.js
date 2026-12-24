@@ -52,7 +52,7 @@ async function atualizarPedidos() {
 function ouvir() {
   if (eventos) return; eventos = new EventSource(P + 'eventos'); let t;
   eventos.addEventListener('pedido', (e) => { const { novo, id } = JSON.parse(e.data); if (novo) novos.add(id); clearTimeout(t); t = setTimeout(atualizarPedidos, 150); });
-  eventos.addEventListener('loja', async () => { loja = await lerLoja().catch(() => loja); const digitando = pagina() === 'aparelhos' && [...document.querySelectorAll('.conteudo form input')].some((i) => i.value !== i.defaultValue); if (['produtos', 'aparelhos'].includes(pagina()) && !janela.open && !digitando) rota(true); });
+  eventos.addEventListener('loja', async () => { loja = await lerLoja().catch(() => loja); const digitando = pagina() === 'aparelhos' && [...document.querySelectorAll('.conteudo form input')].some((i) => (i.type === 'checkbox' ? i.checked !== i.defaultChecked : i.value !== i.defaultValue)); if (['produtos', 'aparelhos'].includes(pagina()) && !janela.open && !digitando) rota(true); });
   // Conexão que voltou pode ter perdido pedido no meio.
   eventos.onopen = () => void atualizarPedidos();
   // O navegador desiste de vez quando o servidor responde com erro (atualizando, por exemplo): começa outra.

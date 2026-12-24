@@ -154,7 +154,7 @@ export class Lojas {
     const c = this.conector({ ...l, conector: novo });
     const imp = c.importar ? await c.importar().catch((e: Error) => { throw new Erro(422, 'PDV_NAO_RESPONDEU', e.message); }) : null;
     const agora = this.obter(l.id);
-    const outro = agora.conector.tipo !== novo.tipo || (novo.tipo === 'modufy' && agora.conector.tipo === 'modufy' && (agora.conector.api !== novo.api || agora.conector.loja !== novo.loja || agora.conector.cardapio !== novo.cardapio)) || (novo.tipo === 'generico' && (!novo.catalogo || (agora.conector.tipo === 'generico' && agora.conector.catalogo !== null && lugar(agora.conector.catalogo.url) !== lugar(novo.catalogo.url))));
+    const outro = agora.conector.tipo !== novo.tipo || (novo.tipo === 'modufy' && agora.conector.tipo === 'modufy' && (agora.conector.api !== novo.api || agora.conector.loja !== novo.loja || agora.conector.cardapio !== novo.cardapio)) || (novo.tipo === 'generico' && (!novo.catalogo || (agora.conector.tipo === 'generico' && agora.conector.catalogo !== null && lugar(agora.conector.catalogo.url) !== lugar(novo.catalogo.url) && !(imp && catalogo.mesmoCatalogo(this.db, l.id, imp.catalogo)))));
     if (outro && this.pixAberto(l.id, 'conector')) throw this.emAndamento();
     if (outro) catalogo.esquecerExterno(this.db, l.id);
     const sincronia: Sincronia = imp ? { em: Date.now(), erro: null, aberto: imp.aberto, pix: imp.pix, pedeDocumento: imp.pedeDocumento, ...{ produtos: catalogo.aplicarExterno(this.db, l.id, imp.catalogo, novo.tipo === 'modufy').produtos } } : {};

@@ -33,6 +33,9 @@ export class Pedidos {
   private readonly lojas: Lojas; private readonly eventos: Eventos;
   /** Quanto o cliente espera o PDV responder antes de ver a senha. */
   esperaPdvMs = 4_000;
+  /** Quanto o servidor insiste, depois de ligar, em conferir um Pix antigo com o provedor mudo. */
+  insistePixMs = 3_600_000;
+  private readonly ligouEm = Date.now();
   constructor(lojas: Lojas, eventos: Eventos) { this.lojas = lojas; this.eventos = eventos; }
   private get db() { return this.lojas.db; }
 
@@ -48,8 +51,9 @@ export class Pedidos {
   listar(loja: string, dia: string): Pedido[] { return this.db.prepare('SELECT * FROM pedidos WHERE loja_id = ? AND dia = ? ORDER BY criado_em DESC, rowid DESC LIMIT 1000').all(loja, dia).map((x) => this.abrir(x)!); }
   /** Falha de outro dia não pode sumir só porque virou a meia-noite. */
   comProblema(loja: string): Pedido[] { return this.db.prepare(`SELECT * FROM pedidos WHERE loja_id = ? AND envio IN ('falhou','incerto') AND estado <> 'cancelado' ORDER BY criado_em DESC LIMIT 200`).all(loja).map((x) => this.abrir(x)!); }
-  /** Virou a meia-noite com pedido na cozinha: ele continua na lista até alguém fechar. */
-  deOntem(loja: string, dia: string): Pedido[] { return this.db.prepare(`SELECT * FROM pedidos WHERE loja_id = ? AND estado = 'confirmado' AND dia < ? AND max(criado_em, coalesce(pago_em, 0)) > ? ORDER BY criado_em DESC LIMIT 200`).all(loja, dia, Date.now() - 6 * 3_600_000).map((x) => this.abrir(x)!); }
+  /** Virou a meia-noite com pedido na cozinha: ele continua na lista até alguém fechar. O que ficou guardado no
+   *  totem sem internet conta de quando chegou aqui: é a primeira vez que a loja o vê. */
+  deOntem(loja: string, dia: string): Pedido[] { return this.db.prepare(`SELECT * FROM pedidos WHERE loja_id = ? AND estado = 'confirmado' AND dia < ? AND max(criado_em, coalesce(pago_em, 0), coalesce(chegou_em, 0)) > ? ORDER BY criado_em DESC LIMIT 200`).all(loja, dia, Date.now() - 6 * 3_600_000).map((x) => this.abrir(x)!); }
   ultimoNumero(a: Aparelho, dia: string): number { return (this.db.prepare('SELECT coalesce(max(numero), 0) n FROM pedidos WHERE loja_id = ? AND letra = ? AND dia = ?').get(a.loja_id, a.letra, dia) as { n: number }).n; }
   private avisar(p: Pick<Pedido, 'id' | 'loja_id' | 'aparelho_id'>, novo = false) {
     this.eventos.avisar(`loja:${p.loja_id}`, 'pedido', { id: p.id, novo });
@@ -102,7 +106,12 @@ export class Pedidos {
   async criar(a: Aparelho, id: string, b: Record<string, unknown>) {
     if (!UUID.test(id)) throw invalido('Pedido: identificador inválido.');
     const existente = this.ler(id);
-    if (existente) { this.doAparelho(a, id); return this.paraTotem(existente); }
+    if (existente) {
+      this.doAparelho(a, id);
+      // Veio pela fila: o totem já deu a senha e esqueceu o pedido. Se o PDV ainda está decidindo e recusar, quem resolve é a loja.
+      if (b.semInternet === true) this.db.prepare('UPDATE pedidos SET sem_internet = 1 WHERE id = ?').run(id);
+      return this.paraTotem(existente);
+    }
     const loja = this.lojas.obter(a.loja_id);
     const semInternet = b.semInternet === true;
     const pagamento = umDe(b.pagamento, 'Pagamento', ['pix', 'caixa'] as const);
@@ -148,9 +157,9 @@ export class Pedidos {
       const numero = semInternet && pedido ? pedido : Math.max(pedido, ultimo + 1);
       if (semInternet && this.db.prepare("SELECT 1 FROM pedidos WHERE loja_id = ? AND letra = ? AND dia = ? AND numero = ? AND NOT (estado = 'cancelado' AND envio = 'falhou')").get(a.loja_id, a.letra, dia, numero)) avisos.push('Esta senha saiu para dois pedidos. Confira pelos itens.');
       baixou = this.baixar(a.loja_id, itens);
-      this.db.prepare(`INSERT INTO pedidos (id, loja_id, aparelho_id, letra, numero, dia, consumo, nome, documento, itens, total, pagamento, estado, pix_expira, sem_internet, avisos, criado_em, desconto, cupom_id, cupom, envio, pago_em)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, a.loja_id, a.id, a.letra, numero, dia, consumo, nome, documento, JSON.stringify(itens), total, pagamento,
-        meio ? 'aguardando_pagamento' : 'confirmado', meio ? agora + this.lojas.cfg.pixMinutos * 60_000 : null, +semInternet, JSON.stringify(avisos), feito, cupom?.desconto ?? 0, cupom?.id ?? null, cupom?.codigo ?? null, meio ? 'aguardando' : envia ? 'pendente' : 'dispensado', total === 0 ? feito : null);
+      this.db.prepare(`INSERT INTO pedidos (id, loja_id, aparelho_id, letra, numero, dia, consumo, nome, documento, itens, total, pagamento, estado, pix_expira, sem_internet, avisos, criado_em, desconto, cupom_id, cupom, envio, pago_em, chegou_em)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, a.loja_id, a.id, a.letra, numero, dia, consumo, nome, documento, JSON.stringify(itens), total, pagamento,
+        meio ? 'aguardando_pagamento' : 'confirmado', meio ? agora + this.lojas.cfg.pixMinutos * 60_000 : null, +semInternet, JSON.stringify(avisos), feito, cupom?.desconto ?? 0, cupom?.id ?? null, cupom?.codigo ?? null, meio ? 'aguardando' : envia ? 'pendente' : 'dispensado', total === 0 ? feito : null, agora);
       // Estoque, pedido e cupom são uma transação só: dois totens não vendem a última unidade nem o último cupom.
       if (cupom && !this.db.prepare(`UPDATE promocoes SET usos = usos + 1 WHERE id = ? AND (json_extract(dados, '$.limite') IS NULL OR usos < json_extract(dados, '$.limite'))`).run(cupom.id).changes && !semInternet) throw conflito('CUPOM_INVALIDO', 'Este cupom já foi usado até o limite.');
       return true;
@@ -193,7 +202,7 @@ export class Pedidos {
     let t: NodeJS.Timeout | undefined;
     const r = await Promise.race([this.enviar(id), new Promise<null>((ok) => { t = setTimeout(() => ok(null), this.esperaPdvMs); })]);
     clearTimeout(t);
-    if (r?.tipo !== 'recusado' || !r.culpaDoPedido) return;
+    if (r?.tipo !== 'recusado' || !r.culpaDoPedido || this.ler(id)!.sem_internet) return;
     this.mudar(id, ['confirmado'], 'cancelado');
     const loja = this.ler(id)!.loja_id;
     // O PDV recusou, então nada nasceu lá: solta o identificador. Se esta resposta se perder na rede, o
@@ -281,9 +290,10 @@ export class Pedidos {
       if (meio && p.pix?.conta && p.pix.conta !== meio.conta) meio = null;
       if (!meio) { if (visto) this.anotar(id, 'A conta do Pix mudou antes de eu conferir este pagamento. Veja no extrato da conta antiga se ele entrou.'); this.mudar(id, ['aguardando_pagamento', 'cancelando'], 'cancelado'); return; }
       const antes = JSON.stringify(p.pix);
-      // Depois de dois dias sem resposta, desiste; mas pergunta antes: o servidor pode ter ficado o fim de semana desligado.
+      // Depois de dois dias sem resposta, desiste; mas pergunta antes: o servidor pode ter ficado o fim de semana
+      // desligado, e ligado antes da internet. Sem resposta, insiste mais uma hora; acesso recusado não tem volta.
       const velho = agora - p.criado_em > 2 * DIA_MS; let s: SituacaoPix;
-      try { s = p.estado === 'cancelando' ? await meio.cancelar(p) : await meio.consultar(p); } catch (e) { if (!velho) throw e; s = 'pendente'; }
+      try { s = p.estado === 'cancelando' ? await meio.cancelar(p) : await meio.consultar(p); } catch (e) { if (!velho || (!(e instanceof RecusaPix) && agora - this.ligouEm < this.insistePixMs)) throw e; s = 'pendente'; }
       if (velho && s === 'pendente') { if (visto) this.anotar(id, 'Não consegui conferir se este Pix foi pago. Veja no extrato.'); s = 'cancelado'; p.estado = 'cancelando'; }
       if (JSON.stringify(p.pix) !== antes) this.db.prepare('UPDATE pedidos SET pix = ? WHERE id = ?').run(JSON.stringify(p.pix), id);
       // Cobrança que caiu no provedor: o pedido que nasceu junto lá também precisa sair.

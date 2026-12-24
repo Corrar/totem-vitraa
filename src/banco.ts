@@ -68,6 +68,8 @@ CREATE INDEX pedidos_criado ON pedidos(loja_id, criado_em);
 `, `
 ALTER TABLE pedidos ADD COLUMN devolvido INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE produtos ADD COLUMN guardado INTEGER NOT NULL DEFAULT 0;
+`, `
+ALTER TABLE pedidos ADD COLUMN chegou_em INTEGER;
 `];
 
 export function abrirBanco(caminho: string): Banco {

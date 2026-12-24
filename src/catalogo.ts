@@ -64,16 +64,18 @@ export function salvarProduto(db: Banco, loja: string, id: string | null, b: Rec
   const guardarDaqui = (pid: string) => db.prepare('UPDATE produtos SET destaque=?, pausado=?, estoque=?, etiquetas=? WHERE loja_id=? AND id=?').run(+daqui.destaque, +daqui.pausado, daqui.estoque, JSON.stringify(daqui.etiquetas), loja, pid);
   if (atual?.externo) { guardarDaqui(atual.id); return atual.id; }
   const tem = (k: string) => k in b || !atual;
+  // A categoria do PDV pode ter sumido depois: isso não pode impedir de tirar o produto de venda.
+  const existe = (c: string) => Boolean(db.prepare('SELECT 1 FROM categorias WHERE loja_id = ? AND id = ? AND ativo = 1').get(loja, c));
   const v = {
     nome: tem('nome') ? texto(b.nome, 'Nome', 120) : atual!.nome,
     descricao: 'descricao' in b ? opcional(b.descricao, 'Descrição', 300) ?? '' : atual?.descricao ?? '',
     preco: tem('preco') ? inteiro(b.preco, 'Preço (em centavos)', 0, 99_999_999) : atual!.preco,
     codigo: 'codigo' in b ? opcional(b.codigo, 'Código de barras', 40) : atual?.codigo ?? null,
-    categoria: 'categoriaId' in b ? opcional(b.categoriaId, 'Categoria', 80) : atual?.categoria_id ?? null,
+    categoria: 'categoriaId' in b ? opcional(b.categoriaId, 'Categoria', 80) : atual?.categoria_id && existe(atual.categoria_id) ? atual.categoria_id : null,
     disponivel: 'disponivel' in b ? logico(b.disponivel, 'Disponível') : atual ? !!atual.disponivel : true,
     adicionais: 'adicionais' in b ? lerGrupos(b.adicionais) : atual?.adicionais ?? [],
   };
-  if (v.categoria && !db.prepare('SELECT 1 FROM categorias WHERE loja_id = ? AND id = ? AND ativo = 1').get(loja, v.categoria)) throw invalido('Categoria: escolha uma da lista.');
+  if (v.categoria && !existe(v.categoria)) throw invalido('Categoria: escolha uma da lista.');
   if (v.codigo) {
     const dono = db.prepare('SELECT id, nome FROM produtos WHERE loja_id = ? AND codigo = ? AND ativo = 1').get(loja, v.codigo) as { id: string; nome: string } | undefined;
     if (dono && dono.id !== id) throw conflito('CODIGO_REPETIDO', `O código ${v.codigo} já é de “${dono.nome}”.`);
@@ -135,8 +137,9 @@ export function planejar(db: Banco, loja: string, linhas: LinhaPlanilha[], probl
   }
   // Mesmo nome com outro código é outro produto (tamanhos diferentes, por exemplo). Nome repetido se resolve pela
   // categoria e, no que sobrar, pela ordem: "Pequeno" de suco e "Pequeno" de açaí não trocam de lugar.
+  // Linha com uma categoria que nenhum dos repetidos tem é produto novo; nome único só mudou de categoria.
   const livre = (l: LinhaPlanilha, serve: (p: Produto) => boolean) => porNome.get(l.nome.toLowerCase())?.find((p) => !vistos.has(p.id) && (!l.codigo || !p.codigo) && serve(p));
-  for (const serve of [(l: LinhaPlanilha) => (p: Produto) => (nomeCat.get(p.categoria_id ?? '') ?? '') === (l.categoria ?? '').toLowerCase(), () => () => true]) {
+  for (const serve of [(l: LinhaPlanilha) => (p: Produto) => (nomeCat.get(p.categoria_id ?? '') ?? '') === (l.categoria ?? '').toLowerCase(), (l: LinhaPlanilha) => () => !l.categoria || porNome.get(l.nome.toLowerCase())!.length === 1]) {
     for (const l of porAchar) { if (destino.has(l)) continue; const p = livre(l, serve(l)); if (p) { destino.set(l, p); vistos.add(p.id); } }
   }
   for (const l of porAchar) if (!destino.has(l)) destino.set(l, null);
@@ -197,6 +200,12 @@ export function aplicarExterno(db: Banco, loja: string, c: CatalogoExterno, soDe
     });
     return { produtos: c.produtos.length, mudou: JSON.stringify(listar(db, loja)) !== antes };
   });
+}
+/** O endereço mudou, mas o catálogo é o mesmo (IP novo, /v2, uma barra a mais)? A maioria dos ids que os dois têm traz o mesmo nome. */
+export function mesmoCatalogo(db: Banco, loja: string, c: CatalogoExterno): boolean {
+  const nomes = new Map((db.prepare('SELECT externo, nome FROM produtos WHERE loja_id = ? AND externo IS NOT NULL AND ativo = 1').all(loja) as { externo: string; nome: string }[]).map((x) => [x.externo, x.nome.toLowerCase()]));
+  const comuns = c.produtos.filter((p) => nomes.has(p.externo));
+  return comuns.length > 0 && comuns.filter((p) => nomes.get(p.externo) === p.nome.toLowerCase()).length * 2 > comuns.length;
 }
 /** Trocar de PDV: o catálogo que veio do anterior sai. O id curto ("1", "42") também existe no próximo PDV, com outro
  *  produto: solta o vínculo, para ele não herdar foto, estoque e etiqueta. O id longo (UUID) só volta no mesmo PDV. */

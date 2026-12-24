@@ -129,6 +129,35 @@ test('a chave dos segredos mudou: painel e totem abrem, e dá para digitar o tok
     await x.dono.ok('PUT', '/api/painel/pix', { token: x.token('a') }); assert.equal((await x.pedir({ itens: [{ produtoId: x.prod, quantidade: 1 }], totalVisto: 1000 })).status, 200);
   } finally { await x.fim(); }
 });
+test('Pix antigo com a internet ainda fora ao ligar: insiste, e o pago aparece quando ela volta', async () => {
+  const x = await comMp(); const { pedidos, lojas } = x.a.app;
+  try {
+    const p = (await x.pedir({ itens: [{ produtoId: x.prod, quantidade: 1 }], totalVisto: 1000 })).json.id; lojas.db.prepare('UPDATE pedidos SET criado_em = criado_em - ?, pix_expira = pix_expira - ? WHERE id = ?').run(72 * 3_600_000, 72 * 3_600_000, p);
+    Object.assign(x.cob.get('1'), { status: 'approved', transaction_amount: 10 }); const rodar = async () => { esquecerConferencia(x.a.app); await pedidos.rodada(); return pedidos.ler(p)!.estado; };
+    const url = lojas.cfg.mercadoPagoUrl; const rede = (u: string) => { (lojas.cfg as { mercadoPagoUrl: string }).mercadoPagoUrl = u; };
+    rede('http://127.0.0.1:9'); assert.equal(await rodar(), 'cancelando'); assert.equal(await rodar(), 'cancelando'); rede(url); assert.equal(await rodar(), 'confirmado');
+    // Não insiste para sempre.
+    const q = (await x.pedir({ itens: [{ produtoId: x.prod, quantidade: 1 }], totalVisto: 1000 })).json.id; lojas.db.prepare('UPDATE pedidos SET criado_em = criado_em - ? WHERE id = ?').run(72 * 3_600_000, q);
+    pedidos.insistePixMs = 0; rede('http://127.0.0.1:9'); esquecerConferencia(x.a.app); await pedidos.rodada(); assert.equal(pedidos.ler(q)!.estado, 'cancelado'); assert.match(pedidos.ler(q)!.avisos.join(), /Veja no extrato/); rede(url);
+  } finally { await x.fim(); }
+});
+test('pedido que ficou dias guardado no totem sem internet aparece na lista de hoje ao chegar', async () => {
+  const a = await subir(); const d = await a.loja(); const t = await a.aparelho(d);
+  try {
+    const prod = (await d.ok('POST', '/api/painel/produtos', { nome: 'Café', preco: 500 })).id;
+    const r = await t.ok('PUT', `/api/totem/pedidos/${uuid()}`, { itens: [{ produtoId: prod, quantidade: 1 }], pagamento: 'caixa', totalVisto: 500, semInternet: true, numero: 1, criadoEm: Date.now() - 26 * 3_600_000 });
+    assert.ok((await d.ok('GET', '/api/painel/pedidos')).pedidos.some((p: any) => p.id === r.id));
+  } finally { await a.fim(); }
+});
+test('planilha: nome repetido numa categoria nova é produto novo, e não troca um dos que existem', async () => {
+  const a = await subir(); const d = await a.loja();
+  try {
+    const manda = (t: string) => d.ok('POST', '/api/painel/planilha?aplicar=1', new Uint8Array(Buffer.from(t))); const ver = async () => { const c = await d.ok('GET', '/api/painel/catalogo'); return c.produtos.map((p: any) => `${p.nome} ${p.preco} ${c.categorias.find((x: any) => x.id === p.categoria_id)?.nome}`).sort(); };
+    await manda('Nome;Preço;Categoria\nPequeno;5,00;Suco\nPequeno;9,00;Açaí\nÁgua;3,00;Suco\n');
+    const r = await manda('Nome;Preço;Categoria\nPequeno;8,00;Vitamina\nÁgua;4,00;Bebidas\n'); assert.deepEqual([r.novos, r.alterados], [1, 1]);
+    assert.deepEqual(await ver(), ['Pequeno 500 Suco', 'Pequeno 800 Vitamina', 'Pequeno 900 Açaí', 'Água 400 Bebidas'].sort());
+  } finally { await a.fim(); }
+});
 test('planilha sem código com nomes repetidos: importar de novo atualiza, não duplica nem troca um pelo outro', async () => {
   const a = await subir(); const d = await a.loja();
   try {

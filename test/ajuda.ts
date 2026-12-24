@@ -39,7 +39,7 @@ export async function subir(env: Record<string, string> = {}, rodadas = false): 
   return a;
 }
 /** PDV de mentira: guarda o que recebeu e responde o que o teste mandar. */
-export async function pdv(responder: (r: { metodo: string; caminho: string; corpo: any; bruto: string; req: IncomingMessage }) => { status?: number; json?: unknown; texto?: string } | 'cair' | 'mudo' | Promise<{ status?: number; json?: unknown }>) {
+export async function pdv(responder: (r: { metodo: string; caminho: string; corpo: any; bruto: string; req: IncomingMessage }) => { status?: number; json?: unknown; texto?: string } | 'cair' | 'mudo' | Promise<{ status?: number; json?: unknown } | 'cair'>) {
   const recebidos: { metodo: string; caminho: string; corpo: any; bruto: string; req: IncomingMessage }[] = [];
   const s: Server = createServer(async (req, res) => {
     let bruto = ''; for await (const p of req) bruto += p;

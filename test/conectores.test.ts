@@ -88,13 +88,14 @@ test('configuração: rede interna barrada, chave não vai para outro endereço,
 
 // ── Modufy ──
 async function comModufy() {
-  const peds = new Map<string, any>(); const e = { fechada: false, preco: 30, cair: false, pix: true, codigo: 'totem_certo' };
-  const p = await pdv(({ metodo, caminho, corpo, req }) => {
+  const peds = new Map<string, any>(); const e = { fechada: false, preco: 30, cair: false, pix: true, codigo: 'totem_certo', demora: 0 };
+  const p = await pdv(async ({ metodo, caminho, corpo, req }) => {
     if (caminho.startsWith('/public/food/cardapio/burger/principal')) return { json: { menu: { abertoAgora: !e.fechada }, categorias: [{ id: 'c1', name: 'Burgers', itens: [{ id: 'i1', nome: 'X-Tudo', descricao: null, preco: String(e.preco), imagem: '/rel.png', adicionais: [{ id: 'g1', name: 'Ponto', minSelect: 1, maxSelect: 1, modifiers: [{ id: 'm1', name: 'Ao ponto', price: '0' }, { id: 'm2', name: 'Duplo', price: '7.5' }] }, { id: 'g2', name: 'Vazio', minSelect: 1, maxSelect: 1, modifiers: [] }] }] }] } };
     const m = /^\/public\/food\/totem\/burger(?:\/([\w-]+))?(\/cancelar)?$/.exec(caminho); if (!m) return { status: 404, json: { error: 'não achei' } };
     if (req.headers['x-totem-codigo'] !== e.codigo) return { status: 401, json: { error: 'Código do totem inválido.' } };
     if (metodo === 'GET' && !m[1]) return { json: { pix: e.pix, pedeDocumento: false } };
     if (metodo === 'POST' && !m[1]) {
+      if (e.demora) await new Promise((ok) => setTimeout(ok, e.demora));
       if (e.fechada) return { status: 409, json: { error: 'A loja está fechada agora.' } };
       if (!peds.has(corpo.pedidoId)) peds.set(corpo.pedidoId, { numero: 100 + peds.size, total: String(corpo.itens.reduce((s: number, i: any) => s + i.quantity * (e.preco + (i.modifierIds.includes('m2') ? 7.5 : 0)), 0)), status: 'OPEN', corpo, pagamento: corpo.pagamento === 'PIX' ? { status: 'PENDING', qrCode: 'pix-modufy' } : null });
       if (e.cair) { e.cair = false; return 'cair'; }
@@ -163,12 +164,21 @@ test('PDV recusou e a resposta se perdeu: o mesmo pedido, mandado pela fila, ent
     await x.a.app.pedidos.enviar(id); const v = await x.dono.ok('GET', '/api/painel/pedidos'); assert.deepEqual(v.problemas.map((y: any) => y.senha), ['A001']); assert.deepEqual(v.problemas[0].avisos, [], 'a senha recusada nunca chegou a ninguém');
   } finally { await x.fim(); }
 });
+test('a fila reenvia enquanto o PDV ainda decide: se ele recusar, o pedido fica com a loja, e não some', async () => {
+  const x = await comModufy();
+  try {
+    x.e.fechada = true; x.e.demora = 600; const id = uuid(); const primeiro = x.pedir({}, id); await ate(() => Boolean(x.a.app.pedidos.ler(id)));
+    const r = await x.pedir({ semInternet: true, numero: 1, criadoEm: Date.now() }, id); assert.deepEqual([r.status, r.json.senha], [200, 'A001']); await primeiro;
+    const v = await x.dono.ok('GET', '/api/painel/pedidos'); assert.deepEqual(v.problemas.map((y: any) => [y.senha, y.estado]), [['A001', 'confirmado']]);
+  } finally { await x.fim(); }
+});
 test('PDV com API: outro endereço é outro PDV, e o id 1 de lá não herda foto, estoque nem etiqueta', async () => {
   const lista = (nome: string) => pdv(() => ({ json: [{ id: 1, nome, preco: 5 }] })); const [um, dois] = [await lista('Coca'), await lista('X-Burger')]; const a = await subir(); const d = await a.loja('Troca');
   const liga = (url: string) => d.ok('PUT', '/api/painel/conector', { tipo: 'generico', precoEm: 'reais', catalogo: { url, campos: { id: 'id', nome: 'nome', preco: 'preco' } } }); const ver = async () => (await d.ok('GET', '/api/painel/catalogo')).produtos;
   try {
     await liga(`${um.url}/p?chave=1`); const [coca] = await ver(); await d.ok('PATCH', `/api/painel/produtos/${coca.id}`, { estoque: 0, etiquetas: ['vegano'] });
     await liga(`${um.url}/p?chave=2`); assert.deepEqual((await ver()).map((p: any) => [p.id, p.estoque]), [[coca.id, 0]], 'trocar só a chave não é trocar de PDV');
+    await liga(`${um.url}/v2/p/`); assert.deepEqual((await ver()).map((p: any) => [p.id, p.estoque, p.etiquetas]), [[coca.id, 0, ['vegano']]], 'mesmo catálogo em outro endereço é o mesmo PDV');
     await liga(`${dois.url}/p`); assert.deepEqual((await ver()).map((p: any) => [p.nome, p.estoque, p.etiquetas]), [['X-Burger', null, []]]);
   } finally { await a.fim(); await um.fim(); await dois.fim(); }
 });
@@ -179,6 +189,9 @@ test('produto da loja numa categoria do PDV que saiu continua à venda, sem cate
     const c = (await d.ok('GET', '/api/painel/catalogo')).categorias.find((x: any) => x.nome === 'Bebidas'); await d.ok('POST', '/api/painel/produtos', { nome: 'Água da casa', preco: 300, categoriaId: c.id });
     const nomes = async () => (await t.ok('GET', '/api/totem/estado')).produtos.map((x: any) => x.nome).sort(); assert.deepEqual(await nomes(), ['Café', 'Água da casa'].sort());
     cats = false; await d.ok('POST', '/api/painel/conector/sincronizar', {}); assert.deepEqual(await nomes(), ['Café', 'Água da casa'].sort());
+    // A categoria que sumiu não impede de tirar de venda, que é o que a caixa da lista manda.
+    const agua = (await d.ok('GET', '/api/painel/catalogo')).produtos.find((x: any) => x.nome === 'Água da casa'); const venda = async (disponivel: boolean) => { await d.ok('PATCH', `/api/painel/produtos/${agua.id}`, { disponivel, pausado: false }); return (await t.ok('GET', '/api/totem/estado')).produtos.find((x: any) => x.nome === 'Água da casa')?.disponivel ?? false; };
+    assert.equal(await venda(false), false); assert.equal(await venda(true), true);
     await d.ok('PUT', '/api/painel/conector', { tipo: 'cupom' }); assert.deepEqual(await nomes(), ['Água da casa']);
   } finally { await a.fim(); await p.fim(); }
 });

@@ -30,9 +30,12 @@ const calarRecado = () => { clearTimeout(tRecado); recado.hidden = true; try { r
 const subirRecado = () => { try { recado.hidePopover?.(); recado.showPopover?.(); } catch { /* navegador sem popover: fica o position fixed */ } };
 function avisar(m, ms = 5000) {
   recado.textContent = m; recado.hidden = false; subirRecado(); clearTimeout(tRecado); tRecado = setTimeout(calarRecado, ms);
-  // Com a folha aberta, o leitor de tela só lê o que está dentro dela.
-  const dentroDela = folha.open && $('[data-dito]', folha); if (dentroDela) dentroDela.textContent = m;
+  ditar();
 }
+/** Com a folha aberta, o leitor de tela só lê o que está dentro dela. Um instante depois, porque a mudança
+ *  que gerou o recado ainda redesenha a folha, e ele só anuncia o que muda num lugar que já existia. */
+let tDito;
+function ditar() { clearTimeout(tDito); tDito = setTimeout(() => { const d = folha.open && !recado.hidden && $('[data-dito]', folha); if (d) d.textContent = recado.textContent; }, 100); }
 const dito = () => html`<p class="so-leitor" role="status" data-dito></p>`;
 function abrirFolha(tipo, conteudo) { folha.dataset.tipo = tipo; pintar(folha, conteudo); if (!folha.open) folha.showModal(); if (!recado.hidden) subirRecado(); }
 function ir(nova) {
@@ -138,7 +141,7 @@ function mudouSacola() {
   if (folha.open && folha.dataset.tipo === 'sacola') { if (v.itens.length) pintarFolhaSacola(); else folha.close(); }
 }
 /** Tocar em + no fim de uma sacola comprida não pode jogar a lista de volta para o começo. */
-function pintarFolhaSacola() { const y = folha.scrollTop, l = $('.tira ul', folha)?.scrollTop ?? 0; pintar(folha, folhaSacola()); folha.scrollTop = y; const u = $('.tira ul', folha); if (u) u.scrollTop = l; }
+function pintarFolhaSacola() { const y = folha.scrollTop, l = $('.tira ul', folha)?.scrollTop ?? 0; pintar(folha, folhaSacola()); folha.scrollTop = y; const u = $('.tira ul', folha); if (u) u.scrollTop = l; if (!recado.hidden) ditar(); }
 const folhaSacola = () => html`${dito()}${sacola()}<button type="button" class="segundo" data-acao="fechar-folha">${t('Pedir mais')}</button>`;
 const centrarCategoria = () => $('.categorias [aria-current=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
 
@@ -389,6 +392,8 @@ addEventListener('keydown', (e) => {
 function leu(codigo) {
   if (!['inicio', 'consumo', 'cardapio', 'busca', 'sugestoes'].includes(tela) || !est.loja.aberto || ocioso.open) return;
   const p = est.produtos.find((x) => x.codigo === codigo) ?? est.produtos.find((x) => x.codigo && x.codigo.replace(/^0+/, '') === codigo.replace(/^0+/, ''));
+  // Teclado de verdade na busca: palavra e Enter não é código, e o que foi digitado fica.
+  if (!p && tela === 'busca') return;
   v.busca = '';
   if (tela !== 'cardapio') { if (tela === 'inicio') { contar('comecou'); v = { ...zerado(), categoria: v.categoria }; } ir('cardapio'); }
   if (!p) return avisar(t('Não achei o produto {x}. Chame um atendente.', { x: codigo }), 6000);
