@@ -10,7 +10,10 @@ export const desligar = async () => { await nav.close(); await a.fim(); };
 
 export type Tela = { ctx: BrowserContext; p: Page; erros: string[] };
 export async function abrir(opcoes: Parameters<Browser['newContext']>[0] = {}): Promise<Tela> {
-  const ctx = await nav.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true, ...opcoes }); const p = await ctx.newPage(); p.setDefaultTimeout(8_000);
+  const ctx = await nav.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true, ...(process.env.CALMO ? { reducedMotion: 'reduce' as const } : {}), ...opcoes }); const p = await ctx.newPage(); p.setDefaultTimeout(8_000);
+  // Ritmo de gente: antes de 600 ms, um toque no mesmo lugar conta como toque duplo e o totem segura. Sem animação (CALMO=1, ou máquina
+  // carregada, em que o totem passa sozinho para o movimento leve) nada atrasa o robô, e ele tocaria no botão seguinte cedo demais.
+  const tocar = p.click.bind(p); p.click = async (sel, x) => { await tocar(sel, x); if (/fechar-pedido|fechar-folha|-ok\]|proximo|etapa-antes|colocar|acao=(cardapio|pagar|buscar|cancelar)|^dialog >> text=|^\.ver$/.test(sel)) await p.waitForTimeout(620); };
   const erros: string[] = []; p.on('pageerror', (e) => erros.push(e.message)); p.on('console', (m) => { if (/Content Security Policy|Uncaught/.test(m.text())) erros.push(m.text()); });
   return { ctx, p, erros };
 }
