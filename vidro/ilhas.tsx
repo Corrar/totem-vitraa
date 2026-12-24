@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { Switch } from './liquid-glass/controls/Switch'
+import { getGlassEngine } from './liquid-glass/engine'
 import { GlassCard } from './liquid-glass/glass-card'
 import { GlassCounter } from './liquid-glass/glass-counter'
 import { sweepPage } from './liquid-glass/glass-sweep'
@@ -43,6 +44,9 @@ export function montar(no: Element, peca: Peca, props: object, quebrou: () => vo
   flushSync(() => r.render(<Rede quebrou={quebrou}>{P(props)}</Rede>))
 }
 export function desmontar(no: Element) { raizes.get(no)?.unmount(); raizes.delete(no) }
+
+/** Compila o vidro antes de alguém precisar dele, fora da linha principal onde o navegador deixa. Devolve false sem WebGL2. */
+export function aquecer() { const m = getGlassEngine(); m?.prepare(); return !!m }
 
 /** A tela vira atrás de uma onda de cor. Devolve false quando não dá para tocar: aí quem chamou troca a tela sozinho. */
 export function virar(cores: string[], mudar: () => void) {

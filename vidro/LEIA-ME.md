@@ -14,7 +14,7 @@ O kit é feito em React; o totem, não. Aqui as peças viram um arquivo só, `pu
 
 ## Quando acende
 
-`publico/totem/ilhas.js` decide. Fica desligado com Contraste, com "reduzir movimento" ou "reduzir transparência" do sistema, sem WebGL2 ou placa de vídeo, com menos de 4 núcleos ou 4 GB de memória, e quando a tela engasga. Desligado, aparecem os botões comuns, que fazem a mesma coisa. Em um aparelho, `/totem/?vidro=0` desliga, `?vidro=1` força e `?vidro=auto` volta ao normal.
+`publico/totem/ilhas.js` decide. Fica desligado com Contraste, com "reduzir movimento" ou "reduzir transparência" do sistema, sem WebGL2 ou placa de vídeo, com menos de 4 núcleos ou 4 GB de memória, quando a primeira vez trava a tela por mais de 1,2 s e quando a tela engasga. Desligado, aparecem os botões comuns, que fazem a mesma coisa. Em um aparelho, `/totem/?vidro=0` desliga, `?vidro=1` força e `?vidro=auto` volta ao normal.
 
 ## Mudar uma peça
 

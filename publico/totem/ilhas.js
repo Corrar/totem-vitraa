@@ -69,14 +69,18 @@ export function ligarVidro(aoEscolher) {
   quando(async () => {
     try {
       const folha = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/vidro/ilhas.css' }); const pronta = new Promise((ok, no) => { folha.onload = ok; folha.onerror = no; }); document.head.append(folha);
-      [kit] = await Promise.all([import('/vidro/ilhas.js'), pronta]); document.documentElement.classList.add('com-vidro'); acender();
-      if (modo !== '1') setTimeout(medir, 1500);
+      const [pecas] = await Promise.all([import('/vidro/ilhas.js'), pronta]); if (!pecas.aquecer()) return;
+      await new Promise((ok) => setTimeout(ok, 1200)); kit = pecas; document.documentElement.classList.add('com-vidro'); acender();
+      if (modo !== '1') medir();
     } catch (e) { console.warn('Sem vidro:', e?.message ?? 'não carregou'); kit = null; }
   });
 }
-/** Aparelho que passa na lista mas engasga na prática: metade dos quadros abaixo de 25 por segundo. */
+/** Aparelho que passa na lista mas não aguenta na prática: travou mais de 1,2 s ao acender, ou metade dos quadros ficou abaixo de 25 por segundo. */
 function medir() {
   const t = []; let antes = 0;
-  const quadro = (x) => { if (document.hidden) return; if (antes) t.push(x - antes); antes = x; if (t.length < 60) requestAnimationFrame(quadro); else if (t.sort((a, b) => a - b)[30] > 40) quebrou({ message: 'aparelho lento' }); };
+  const quadro = (x) => {
+    if (document.hidden || !kit) return; if (antes) t.push(x - antes); antes = x;
+    if (t.at(-1) > 1200) quebrou({ message: 'travou ao acender' }); else if (t.length < 150) requestAnimationFrame(quadro); else if (t.slice(-60).sort((a, b) => a - b)[30] > 40) quebrou({ message: 'aparelho lento' });
+  };
   requestAnimationFrame(quadro);
 }

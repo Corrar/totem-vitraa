@@ -12,7 +12,7 @@ before(async () => { nav = await chromium.launch({ executablePath: process.env.C
 after(async () => { await nav.close(); await a.fim(); });
 async function totem(vidro: string, opcoes = {}) {
   const dono = await a.loja(); await dono.ok('POST', '/api/painel/produtos', { nome: 'Suco', preco: 850 });
-  const ctx = await nav.newContext({ viewport: { width: 540, height: 960 }, hasTouch: true, ...opcoes }), p = await ctx.newPage(); p.setDefaultTimeout(20_000);
+  const ctx = await nav.newContext({ viewport: { width: 540, height: 960 }, hasTouch: true, ...opcoes }), p = await ctx.newPage(); p.setDefaultTimeout(60_000);
   const erros: string[] = []; p.on('pageerror', (e) => erros.push(e.message)); p.on('console', (m) => { if (/Content Security|Uncaught|Sem vidro/.test(m.text())) erros.push(m.text()); });
   await p.goto(`${a.base}/totem/${vidro}`); const codigo = (await p.locator('.codigo').textContent())!.replace(/\D/g, ''); await dono.ok('POST', '/api/painel/aparelhos', { codigo, nome: 'Entrada' }); await p.locator('.tocar').waitFor();
   return { ctx, p, erros, dono };
@@ -32,6 +32,11 @@ test('do idioma à senha: as peças acendem, o pedido chega certo e nada fura a 
 });
 test('sozinho, o totem não acende numa placa simulada nem para quem pede menos movimento', async () => {
   for (const [vidro, opcoes] of [['', {}], ['?vidro=1', { reducedMotion: 'reduce' }], ['?vidro=0', {}]] as const) { const { ctx, p, erros } = await totem(vidro, opcoes); await p.waitForTimeout(1500); assert.equal(await p.locator('.ilha').count(), 0); await p.locator('.linguas [data-acao=idioma]').first().waitFor(); assert.deepEqual(erros, []); await ctx.close(); }
+});
+test('aparelho que diz ter placa boa mas trava ao acender: desiste sozinho e não tenta de novo na próxima vez', async () => {
+  const { ctx, p } = await totem('?vidro=0'); await p.addInitScript(`{ const g = WebGL2RenderingContext.prototype.getParameter; WebGL2RenderingContext.prototype.getParameter = function (x) { return x === 37446 ? 'Placa boa' : g.call(this, x); }; Object.defineProperty(navigator, 'hardwareConcurrency', { value: 8 }); Object.defineProperty(navigator, 'deviceMemory', { value: 8 }); }`);
+  await p.goto(`${a.base}/totem/?vidro=auto`); for (let i = 0; i < 240 && !(await p.evaluate(`Number(localStorage.getItem('vidro-descansa')) > Date.now()`)); i++) await p.waitForTimeout(250); assert.ok(await p.evaluate(`Number(localStorage.getItem('vidro-descansa')) > Date.now()`)); assert.equal(await p.locator('.ilha').count(), 0); await p.locator('.linguas [data-acao=idioma]').first().waitFor();
+  await p.goto(`${a.base}/totem/`); await p.locator('.tocar').waitFor(); await p.waitForTimeout(3000); assert.equal(await p.locator('html.com-vidro').count(), 0); await ctx.close();
 });
 test('se uma peça falha no meio, voltam os botões comuns e o pedido segue', async () => {
   const { ctx, p } = await totem('?vidro=1'); await p.locator('.linguas.acesa').waitFor(); await p.evaluate(`Intl.NumberFormat = function () { throw new Error('quebrou'); }`);
