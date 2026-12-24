@@ -102,6 +102,52 @@ export function fecharPara(folha, cartao) {
   const volta = folha.animate([{ transform: abrindo.transform, clipPath: abrindo.corte, opacity: abrindo.luz }, { transform: o.transform, clipPath: o.corte, opacity: o.luz }], { duration: 420, easing: mola(), fill: 'forwards' }); volta.finished.then(() => volta.cancel(), () => {});
 }
 
+// ── O item entrando na sacola ──
+/** A foto tocada, guardada antes de redesenhar. Fora da vista (folha rolada), quem solta o item é o próprio botão. */
+export function pegarFoto(e, senao) {
+  if (!e || calmo()) return null; const r = caixa(e), teto = senao ? caixa(e.closest('dialog') ?? e).y : 0;
+  if (!senao || r.y + r.h * .6 > teto) return { e, r, raio: parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0 };
+  const b = caixa(senao), l = b.h * 1.3; return { e, r: { x: b.x + b.w / 2 - l / 2, y: b.y + b.h / 2 - l / 2, w: l, h: l }, raio: l / 2 };
+}
+/** Tira do ar o que ainda voa: a tela para onde ia não é mais esta. */
+export function pousar() { for (const x of document.querySelectorAll('.voando, .mais-n, .sacola-viva')) x.remove(); }
+/** O lugar final de quem ainda está chegando, e não o do meio do caminho. */
+function lugarFinal(e) {
+  const x = [e, e.closest('li'), e.closest('#palco > section')].flatMap((q) => q?.getAnimations() ?? []).filter((a) => a.effect.getComputedTiming().endTime < Infinity).map((a) => [a, a.currentTime]); for (const [a] of x) a.currentTime = a.effect.getComputedTiming().endTime - .01; const r = caixa(e); for (const [a, t] of x) a.currentTime = t; return r;
+}
+function camada(classe) { const x = document.createElement('div'); x.className = classe; x.popover = 'manual'; x.inert = true; x.setAttribute('aria-hidden', 'true'); document.body.append(x); try { x.showPopover(); } catch { /* sem popover: fica o position fixed */ } return x; }
+/**
+ * A foto se solta, vira uma bolinha e cai em curva na sacola, que reage ao receber. É só enfeite: o item já entrou.
+ * `alvo` acha o destino na hora (a tela pode se redesenhar durante o voo); sem destino à vista, `bolsa` aparece para receber.
+ */
+export function voar({ foto, alvo, bolsa, quantos, nova }) {
+  if (calmo()) return; const linha = Boolean(alvo()?.closest('li')), mini = linha && Boolean(alvo().closest('.linha-foto')); let viva = null;
+  if (!alvo()) { document.querySelector('.sacola-viva')?.remove(); viva = camada('sacola-viva'); viva.append(bolsa); const lista = document.querySelector('#achados'), l = lista && caixa(lista), y = l ? l.y + l.h : document.querySelector('#palco .acoes')?.getBoundingClientRect().top ?? innerHeight; // na busca, embaixo dos achados: não cobre o teclado
+    viva.style.top = `${y - viva.offsetHeight * 1.25}px`; viva.style.left = `${(l ? l.x + l.w / 2 : innerWidth / 2) - viva.offsetWidth / 2}px`; viva.animate([{ opacity: 0, transform: 'translateY(60%) scale(.5)' }, { opacity: 1, offset: .5 }, { transform: 'none' }], { duration: 420, easing: curva('--mola-viva') }); }
+  const destino = () => (viva ? viva.firstElementChild : alvo());
+  const chegou = () => {
+    const e = destino(); if (viva) { const x = viva; x.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(40%) scale(.7)' }], { duration: 260, delay: 520, easing: 'ease-in', fill: 'both' }).finished.then(() => x.remove(), () => {}); }
+    if (!e?.isConnected) return; if (linha && !mini) return void e.animate([{ transform: 'translateX(.6em)', opacity: .3 }, { transform: 'none', opacity: 1 }], { duration: 460, easing: mola() });
+    e.animate([{ transform: 'scale(.8)' }, { transform: `scale(${linha ? 1.12 : 1.4})`, offset: .35 }, { transform: 'none' }], { duration: 520, easing: 'ease-out' });
+    if (linha) return; const r = lugarFinal(e), m = camada('mais-n'); m.textContent = `+${quantos}`; m.style.left = `${r.x + r.w}px`; m.style.top = `${r.y}px`;
+    limpar(m, m.animate([{ opacity: 0, transform: 'translate(-50%, -20%) scale(.4)' }, { opacity: 1, transform: 'translate(-50%, -90%) scale(1)', offset: .3 }, { opacity: 1, transform: 'translate(-50%, -100%) scale(1)', offset: .7 }, { opacity: 0, transform: 'translate(-50%, -150%) scale(.9)' }], { duration: 900, easing: 'ease-out', fill: 'forwards' }));
+  };
+  const e = destino(); if (!foto || !foto.r.w || document.querySelectorAll('.voando').length > 4) return chegou();
+  const a = foto.r, b = viva ? { x: viva.offsetLeft + viva.offsetWidth / 2, y: viva.offsetTop + viva.offsetHeight / 2, w: 0, h: 0 } : lugarFinal(e);
+  if (linha && !mini) Object.assign(b, { x: b.x + b.h / 2, w: 0 }); // linha sem miniatura: cai no começo do nome
+  const menor = Math.min(a.w, a.h), s = Math.max(b.w, b.h, 28) / menor, dx = b.x + b.w / 2 - a.x - a.w / 2, dy = b.y + b.h / 2 - a.y - a.h / 2, sobe = Math.min(90, menor * .22);
+  const jeito = { duration: Math.round(Math.min(860, 580 + Math.hypot(dx, dy) * .16)), fill: 'forwards' };
+  // Três camadas: uma anda de lado, outra cai, outra encolhe. Ritmos diferentes é que fazem a curva.
+  const f = camada('voando'), cai = document.createElement('div'), some = document.createElement('div'); Object.assign(f.style, { left: `${a.x}px`, top: `${a.y}px`, width: `${a.w}px`, height: `${a.h}px` }); f.append(cai); cai.append(some);
+  const peca = foto.e.isConnected ? foto.e.cloneNode(true) : foto.e; if (peca.matches('img')) { peca.decoding = 'sync'; peca.loading = 'eager'; } some.append(peca);
+  const redondo = mini ? (parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0) / s : menor / 2, corte = `inset(${(a.h - menor) / 2}px ${(a.w - menor) / 2}px round ${redondo}px)`;
+  if (nova && mini) e.animate([{ opacity: 0 }, { opacity: 0 }], { duration: jeito.duration * .92 });
+  f.animate([{ transform: 'none' }, { transform: `translateX(${dx}px)` }], { ...jeito, easing: 'cubic-bezier(.35, 0, .5, 1)' });
+  cai.animate([{ transform: 'none', easing: 'cubic-bezier(.2, .7, .4, 1)' }, { transform: `translateY(${-sobe}px)`, offset: .3, easing: 'cubic-bezier(.5, 0, .75, .7)' }, { transform: `translateY(${dy}px)` }], jeito);
+  some.animate([{ clipPath: `inset(0 round ${foto.raio}px)`, transform: 'none' }, { clipPath: corte, transform: `scale(${Math.max(s, .6)})`, offset: .32 }, { clipPath: corte, transform: `scale(${Math.max(s, Math.min(.42, 96 / menor))})`, offset: .8 }, { clipPath: corte, transform: `scale(${s})` }], { ...jeito, easing: 'ease-in-out' });
+  const fim = f.animate([{ opacity: 1 }, { opacity: 1, offset: .9 }, { opacity: mini ? 1 : .2 }], jeito); fim.finished.then(() => { if (f.isConnected) { f.remove(); chegou(); } }, () => f.remove());
+}
+
 // ── O que muda dentro da mesma tela ──
 const chaveDe = (e) => e.closest('li')?.querySelector('[data-v]')?.dataset.v ?? '';
 function retrato(raizes) {

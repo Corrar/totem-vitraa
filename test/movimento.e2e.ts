@@ -2,14 +2,17 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it as test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { a, desligar, ligar, totem } from './navegador.ts';
+import { a, bipar, desligar, ligar, totem } from './navegador.ts';
 
 before(ligar); after(desligar);
-async function loja() { const dono = await a.loja(); const { id } = await dono.ok('POST', '/api/painel/categorias', { nome: 'Lanches' }); for (const [i, nome] of ['Xis', 'Suco', 'Torta'].entries()) await dono.ok('POST', '/api/painel/produtos', { nome, preco: 1000 + i, categoria: id }); return dono; }
+/** Uma loja só para os testes que não mexem nela: o cadastro tem limite de tentativas. */
+let aLoja: ReturnType<typeof novaLoja> | undefined; const loja = () => (aLoja ??= novaLoja());
+async function novaLoja() { const dono = await a.loja(); const { id } = await dono.ok('POST', '/api/painel/categorias', { nome: 'Lanches' }); for (const [i, nome] of ['Xis', 'Suco', 'Torta'].entries()) await dono.ok('POST', '/api/painel/produtos', { nome, preco: 1000 + i, categoria: id }); return dono; }
 /** Toca pelo código e olha a tela no mesmo instante, com o movimento ainda no começo. */
 const tocarEVer = (p: Page, tocar: string, novo: string) => p.evaluate(`(async () => { document.querySelector('${tocar}').click(); await new Promise(requestAnimationFrame); const f = document.querySelector('.fantasma'), b = document.querySelector('#palco ${novo}');
   const r = b?.getBoundingClientRect(); return { novo: !!b, fantasma: !!f, inerte: f?.inert ?? null, calado: f?.getAttribute('aria-hidden') ?? null, acoes: f ? f.querySelectorAll('[data-acao], [id]').length : 0, tapa: r ? !!document.elementFromPoint(Math.min(innerWidth - 2, r.x + r.width / 2), r.y + r.height / 2)?.closest('.fantasma') : null }; })()`) as Promise<Record<string, unknown>>;
-const limpo = async (p: Page) => { for (let i = 0; i < 60 && await p.locator('.fantasma, .saindo, body.passando').count(); i++) await p.waitForTimeout(50); assert.equal(await p.locator('.fantasma, .saindo, body.passando').count(), 0, 'nada fica para trás'); };
+const SOBRAS = '.fantasma, .saindo, .voando, .mais-n, .sacola-viva, body.passando';
+const limpo = async (p: Page) => { for (let i = 0; i < 60 && await p.locator(SOBRAS).count(); i++) await p.waitForTimeout(50); assert.equal(await p.locator(SOBRAS).count(), 0, 'nada fica para trás'); };
 
 describe('movimento', { concurrency: 3 }, () => {
 test('a tela nova já vale no primeiro quadro, e a que sai não se toca nem se lê', async () => {
@@ -31,7 +34,7 @@ test('tirar um item apaga a linha dele, e a de baixo desliza até o lugar', asyn
   assert.equal(r.linhas, 1); assert.equal(r.saindo, 1); assert.ok(r.pulo < 3, `começa de onde estava: ${r.pulo}`); await limpo(p); assert.equal(await p.locator('.lado li').count(), 1); assert.deepEqual(erros, []); await ctx.close();
 });
 test('com “menos movimento”, tudo troca na hora', async () => {
-  const { p, ctx } = await totem(await loja(), a.base, { reducedMotion: 'reduce', viewport: { width: 540, height: 960 } }); assert.equal((await tocarEVer(p, '.tocar', '[data-v=levar]')).fantasma, false); await p.click('[data-v=levar]'); await p.click('.cartao:has-text("Xis")'); await p.click('.ver');
+  const { p, ctx } = await totem(await loja(), a.base, { reducedMotion: 'reduce', viewport: { width: 540, height: 960 } }); assert.equal((await tocarEVer(p, '.tocar', '[data-v=levar]')).fantasma, false); await p.click('[data-v=levar]'); await p.click('.cartao:has-text("Xis")'); assert.equal(await p.locator('.voando, .mais-n').count(), 0); await p.click('.ver');
   assert.equal(await p.evaluate(`(async () => { document.querySelector('#folha [data-acao=fechar-folha]').click(); await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); return getComputedStyle(document.querySelector('#folha')).display; })()`), 'none'); await ctx.close();
 });
 test('toque duplo no cartão abre a folha e ela fica; fechada no meio da subida, ela volta dali', async () => {
@@ -55,5 +58,30 @@ test('voltar ao início mostra a entrada inteira, sem redesenhar no meio', async
 test('aparelho que engasga duas vezes passa para o movimento leve, sem a cópia da tela antiga', async () => {
   const { p, ctx, erros } = await totem(await loja()); await p.evaluate(`window.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 90)`);
   await p.click('.tocar'); await p.waitForTimeout(900); await p.click('[data-v=levar]'); await p.waitForTimeout(900); const r = await tocarEVer(p, '#palco [data-acao=buscar]', '.digita'); assert.equal(r.fantasma, false); assert.equal(r.novo, true); await limpo(p); await p.click('#palco [data-acao=cardapio]'); await p.locator('.cartao').first().waitFor(); assert.deepEqual(erros, []); await ctx.close();
+});
+test('a foto voa até a sacola, sem atrasar nem tapar o toque; e some se a tela muda', async () => {
+  const { p, ctx, erros } = await totem(await loja(), a.base, { viewport: { width: 540, height: 960 } }); await p.click('.tocar'); await p.click('[data-v=levar]'); await p.waitForTimeout(700);
+  const r = await p.evaluate(`(async () => { const c = [...document.querySelectorAll('.cartao')].find((x) => x.textContent.includes('Xis')); c.click(); await new Promise(requestAnimationFrame); const f = document.querySelector('.voando'), b = f?.getBoundingClientRect(); return { conta: document.querySelector('.ver .quantos').textContent.trim(), voa: !!f, inerte: f?.inert, calado: f?.getAttribute('aria-hidden'), acoes: f?.querySelectorAll('[data-acao], [id]').length, tapa: !!document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('.voando') }; })()`);
+  assert.deepEqual(r, { conta: '1 item', voa: true, inerte: true, calado: 'true', acoes: 0, tapa: false }); await p.locator('.mais-n:has-text("+1")').waitFor(); await limpo(p);
+  // Dedo nervoso: tudo entra na conta, e o ar não enche.
+  const n = await p.evaluate(`(async () => { let m = 0; for (let i = 0; i < 9; i++) { [...document.querySelectorAll('.cartao')].find((x) => x.textContent.includes('Suco')).click(); m = Math.max(m, document.querySelectorAll('.voando').length); await new Promise((ok) => setTimeout(ok, 40)); } return m; })()`) as number;
+  assert.ok(n > 1 && n <= 5, `voando juntas: ${n}`); assert.match((await p.locator('.ver .quantos').textContent())!, /10 itens/); await limpo(p);
+  assert.equal(await p.evaluate(`(() => { document.querySelector('.cartao').click(); document.querySelector('.ver').click(); return document.querySelectorAll('.voando, .mais-n').length; })()`), 0, 'abrir a sacola tira do ar'); await limpo(p); assert.deepEqual(erros, []); await ctx.close();
+});
+test('o leitor de código não fecha a folha de quem está conferindo, e o +1 aparece em cima da sacola', async () => {
+  const dono = await a.loja(); const { id } = await dono.ok('POST', '/api/painel/categorias', { nome: 'Lanches' }); for (const [i, nome] of ['Xis', 'Suco'].entries()) await dono.ok('POST', '/api/painel/produtos', { nome, preco: 1000 + i, categoria: id, codigo: `789000${i}` });
+  const { p, ctx, erros } = await totem(dono, a.base, { viewport: { width: 540, height: 960 } }); await p.click('.tocar'); await p.click('[data-v=levar]'); await p.click('.cartao:has-text("Xis")'); await p.click('.ver'); await p.waitForTimeout(600); await bipar(p, '7890001');
+  await p.locator('#folha li:has-text("Suco")').waitFor(); assert.equal(await p.locator('#folha').evaluate((e) => (e as HTMLDialogElement).open), true); assert.equal(await p.locator('.voando, .mais-n').count(), 0); await p.click('#folha [data-acao=fechar-folha]'); await p.waitForTimeout(500);
+  await p.locator('#palco [data-acao=buscar]:visible').first().click(); await p.waitForTimeout(700); await bipar(p, '7890000'); const m = p.locator('.mais-n'); await m.waitFor(); const x = await m.evaluate((e) => parseFloat((e as HTMLElement).style.left)); await p.waitForTimeout(700); const s = (await p.locator('#rodape .quantos .icone').boundingBox())!; assert.ok(Math.abs(x - s.x - s.width) < 3, `+1 em ${x}, sacola em ${s.x}`);
+  await limpo(p); assert.deepEqual(erros, []); await ctx.close();
+});
+test('com a sacola do lado, a foto cai na linha do item, mesmo com a lista comprida; na busca, uma sacola aparece para receber', async () => {
+  const dono = await loja(); for (let i = 0; i < 14; i++) await dono.ok('POST', '/api/painel/produtos', { nome: `Bolo ${i}`, preco: 500 });
+  const { p, ctx, erros } = await totem(dono, a.base, { viewport: { width: 1080, height: 1920 } }); await p.click('.tocar'); await p.click('[data-v=levar]'); await p.waitForTimeout(500); if (await p.locator('.categorias button:has-text("Outros")').count()) await p.click('.categorias button:has-text("Outros")');
+  for (let i = 0; i < 14; i++) await p.evaluate(`[...document.querySelectorAll('.cartao')].find((x) => x.textContent.includes('Bolo ${i}')).click()`);
+  await limpo(p); const v = await p.evaluate(`(() => { const u = document.querySelector('.lado ul').getBoundingClientRect(), l = [...document.querySelectorAll('.lado li')].pop(), r = l.getBoundingClientRect(); return { n: document.querySelectorAll('.lado li').length, dentro: r.top >= u.top - 1 && r.top < u.bottom - 20, foto: getComputedStyle(l.querySelector('.linha-foto > *')).opacity }; })()`);
+  assert.deepEqual(v, { n: 14, dentro: true, foto: '1' });
+  await p.locator('[data-acao=buscar]:visible').first().click(); await p.waitForTimeout(600); for (const x of 'XIS') await p.click(`.teclado button:text-is("${x}")`); await p.click('.achados .cartao'); await p.locator('.sacola-viva').waitFor();
+  assert.deepEqual(await p.evaluate(`(() => { const s = document.querySelector('.sacola-viva').getBoundingClientRect(); return [...document.querySelectorAll('.teclado button')].filter((b) => { const r = b.getBoundingClientRect(); return r.top < s.bottom && r.bottom > s.top && r.left < s.right && r.right > s.left; }).map((b) => b.textContent); })()`), [], 'não cobre o teclado'); await limpo(p); assert.deepEqual(erros, []); await ctx.close();
 });
 });
