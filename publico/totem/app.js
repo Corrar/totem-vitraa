@@ -1,6 +1,7 @@
 import { $, api, aplicarCor, bruto, ErroApi, html, pintar, preco, realce, reais } from '/comum/util.js';
 import { imprimir } from '/comum/cupom.js';
 import { calar, dizer, quandoTiverVoz, soletrar, temVoz } from '/comum/voz.js';
+import { escorregar, nascer, virarChave } from '/comum/vidro.js';
 import { contar, mandar, naoAchou } from '/totem/contagem.js';
 import { dentro, procurar, sugerir } from '/totem/esperteza.js';
 import { erroDito, falar, idioma, IDIOMAS, t } from '/totem/idiomas.js';
@@ -52,7 +53,7 @@ function comFoco(f) {
   const e = document.activeElement, onde = folha.contains(e) ? folha : document, alvo = endereco(e); f();
   if (alvo && !e.isConnected) ([...onde.querySelectorAll(alvo)].find(aVista) ?? [...onde.querySelectorAll('h1[tabindex], h2[tabindex]')].find(aVista))?.focus({ preventScroll: true });
 }
-function abrirFolha(tipo, conteudo) { if (recado.dataset.tipo === 'bom') calarRecado(); if (!folha.open) abriu = endereco(document.activeElement); folha.dataset.tipo = tipo; folha.scrollTop = 0; pintar(folha, conteudo); if (!folha.open) folha.showModal(); if (!recado.hidden) subirRecado(); temMais(); if (ouvindo) ler(); }
+function abrirFolha(tipo, conteudo) { if (recado.dataset.tipo === 'bom') calarRecado(); if (!folha.open) abriu = endereco(document.activeElement); folha.dataset.tipo = tipo; folha.scrollTop = 0; pintar(folha, conteudo); if (!folha.open) { const e = document.activeElement, de = e && e !== document.body ? e.getBoundingClientRect() : null; folha.showModal(); nascer(folha, de); } if (!recado.hidden) subirRecado(); temMais(); vidros(); if (ouvindo) ler(); }
 function ir(nova) {
   if (tela === 'busca' && nova !== 'busca' && v.busca.trim().length >= 3 && !procurar(est.produtos, est.categorias, v.busca).length) naoAchou(v.busca);
   if (nova === 'pagamento') v.precoMudou = false;
@@ -66,6 +67,7 @@ function ir(nova) {
 function desenhar() {
   comFoco(() => { pintar(topo, ['carregando', 'vincular', 'inicio'].includes(tela) ? '' : barraTopo()); pintar(palco, TELAS[tela]()); });
   if (tela === 'cardapio') centrarCategoria();
+  vidros();
   temMais();
 }
 /** Atualizou por conta própria: quem está escolhendo não pode voltar para o topo da lista. */
@@ -109,7 +111,7 @@ const chamarizes = () => { const peso = (p) => (p.promocao ? 0 : p.destaque ? 1 
 const tamanhoDaFrase = (f) => Math.max(4, Math.floor(10 * Math.min(1, Math.sqrt(20 / f.length), 10 / Math.max(...f.split(/\s+/).map((x) => x.length)))));
 let vezDo = 0;
 const heroi = () => { const ps = chamarizes(); if (!ps.length) return html`<span class="disco">${figura(est.loja.modo === 'varejo' ? 'sacola' : 'burger')}</span>`; const p = ps[vezDo % ps.length];
-  return html`<span class="disco ${p.imagem ? 'com-foto' : ''}">${p.imagem ? html`<img src="${p.imagem}" alt="" data-desenho="${desenhoDe(p)}">` : figura(desenhoDe(p))}</span><span class="etiqueta"><em>${p.nome}</em>${p.precoCheio ? html`<s>${reais(p.precoCheio)}</s>` : ''}${preco(p.preco)}</span>${ps.length > 1 ? html`<span class="pontos">${ps.map((_, i) => html`<i class="${i === vezDo % ps.length ? 'este' : ''}"></i>`)}</span>` : ''}`; };
+  return html`<span class="disco ${p.imagem ? 'com-foto' : ''}">${p.imagem ? html`<img src="${p.imagem}" alt="" data-desenho="${desenhoDe(p)}">` : figura(desenhoDe(p))}</span><span class="etiqueta vidro"><em>${p.nome}</em>${p.precoCheio ? html`<s>${reais(p.precoCheio)}</s>` : ''}${preco(p.preco)}</span>${ps.length > 1 ? html`<span class="pontos">${ps.map((_, i) => html`<i class="${i === vezDo % ps.length ? 'este' : ''}"></i>`)}</span>` : ''}`; };
 setInterval(() => { if (tela !== 'inicio' || !est?.loja.aberto || matchMedia('(prefers-reduced-motion: reduce)').matches) return; vezDo++; const h = $('#heroi'); if (h) pintar(h, heroi()); }, 6000);
 
 const TELAS = {
@@ -121,7 +123,7 @@ const TELAS = {
       <span class="toque">${est.loja.aberto ? icone('dedo') : ''}<span>${est.loja.aberto ? est.loja.modo === 'varejo' ? t('Toque aqui ou passe o produto no leitor') : t('Toque para começar') : t('Fechado agora')}</span></span></button><div class="extras">${linguas()}${botaoAcesso()}</div></section>`,
   consumo: () => html`<section class="tela">${titulo(t('É para comer aqui ou levar?'), t('Toque em uma das opções'))}<div class="miolo"><div class="duas">${grande('consumo', 'aqui', 'mesa', t('Comer aqui'))}${grande('consumo', 'levar', 'sacola', t('Para levar'))}</div></div></section>`,
   cardapio: () => html`<section class="cardapio ${naCasa() ? 'na-casa' : ''}">${naCasa() ? '' : html`<nav class="categorias" aria-label="${t('Categorias')}"><button type="button" class="buscar" data-acao="buscar">${icone('busca')}<span>${t('Buscar')}</span></button>${categorias().map((c) => html`<button type="button" data-acao="categoria" data-v="${c.id}" aria-current="${c.id === v.categoria}">${figura(desenhoDaSecao(c))}<span>${c.nome}</span></button>`)}</nav>`}
-    <div class="vitrine" id="vitrine">${vitrine()}</div><button type="button" class="descer" data-acao="descer" tabindex="-1" aria-hidden="true" hidden>${t('Ver mais')}${icone('desce')}</button><aside class="lado" id="lado" aria-label="${t('Sua sacola')}">${sacola()}</aside><div class="rodape" id="rodape">${rodape()}</div></section>`,
+    <div class="vitrine" id="vitrine">${vitrine()}</div><button type="button" class="descer vidro-escuro" data-acao="descer" tabindex="-1" aria-hidden="true" hidden>${t('Ver mais')}${icone('desce')}</button><aside class="lado" id="lado" aria-label="${t('Sua sacola')}">${sacola()}</aside><div class="rodape" id="rodape">${rodape()}</div></section>`,
   busca: () => digita(t('O que você procura?'), '', vazioOu(v.busca, t('Digite o nome')), tecladoLetras(), voltar('cardapio', t('Voltar ao cardápio')), html`<div class="vitrine achados" id="achados">${achados()}</div>`),
   sugestoes: () => html`<section class="tela sugestoes">${titulo(t('Que tal levar também?'), t('Toque para colocar na sacola'))}<div class="miolo"><ul class="grade">${v.sugeridos.map(produto).filter(Boolean).map((p) => cartao(p))}</ul></div><div class="acoes">${voltar('cardapio')}${seguinte('sugestoes-ok', v.itens.some((i) => v.sugeridos.includes(i.produtoId)) ? t('Continuar') : t('Não, obrigado'))}</div></section>`,
   obs: () => digita(t('Alguma observação?'), produto(deLinha(v.obsDe)?.produtoId)?.nome, vazioOu(v.obs, t('Ex.: sem cebola')), tecladoLetras(), html`${voltar('cardapio')}${seguinte('obs-ok', t('Guardar'))}`),
@@ -507,16 +509,18 @@ const ACOES = {
   'fechar-pedido'() { if (!v.itens.length) return; if (!v.foiPagar) { v.foiPagar = true; contar('foi_pagar'); } seguir(); }, 'sugestoes-ok'() { seguir(); },
   obs(n) { const i = deLinha(n); if (!i) return; v.obsDe = i.n; v.obs = i.obs ?? ''; ir('obs'); }, 'obs-ok'() { const i = deLinha(v.obsDe); const o = v.obs.trim(); if (i) { if (o) i.obs = o; else delete i.obs; } ir('cardapio'); },
   cupom() { v.cupomTexto = ''; ir('cupom'); }, 'cupom-ok'() { void usarCupom(); }, 'tirar-cupom'() { v.cupom = null; ir('pagamento'); },
-  idioma(x) { falar(x); refazer(); mostrarAjudas(`[data-acao=idioma][data-v=${x}]`); if (ouvindo) ler(); }, ouvir() { ouvindo = !ouvindo; if (ouvindo) contar('ajuda_usada'); else calar(); mostrarAjudas('[data-acao=ouvir]'); if (ouvindo) ler(); }, acesso() { abrirFolha('acesso', folhaAcesso()); },
+  idioma(x) { falar(x); refazer(); mostrarAjudas(`[data-acao=idioma][data-v=${x}]`); if (ouvindo) ler(); }, ouvir() { ouvindo = !ouvindo; if (ouvindo) contar('ajuda_usada'); else calar(); mostrarAjudas('[data-acao=ouvir]'); virarChave($('[data-acao=ouvir] > i', folha), ouvindo); if (ouvindo) ler(); }, acesso() { abrirFolha('acesso', folhaAcesso()); },
   tecla, 'nome-ok'() { if (!v.nome.trim() && est.loja.nomeCliente === 'obrigatorio') return avisar(t('Digite seu nome para a gente chamar você.')); v.nomeVisto = true; seguir(); v.nomeVisto = false; },
   'documento-ok'() { if (v.documento.length !== 11) return avisar(t('O CPF tem 11 números.')); void pagar('pix'); }, pagamento() { ir('pagamento'); },
   pagar(x) { void pagar(x); }, desistir() { void desistir(); },
   letra() { ligar('letrona', 'letra'); }, contraste() { ligar('contraste', 'contraste'); }, alcance() { ligar('alcance', 'alcance'); },
 };
 const dizerQuantos = (n) => { if (ouvindo) dizer(`${t('Quantidade')}: ${n}`, lingua()); };
-function ligar(classe, acao) { if (document.body.classList.toggle(classe)) contar('ajuda_usada'); mostrarAjudas(`[data-acao=${acao}]`); }
+function ligar(classe, acao) { if (document.body.classList.toggle(classe)) contar('ajuda_usada'); mostrarAjudas(`[data-acao=${acao}]`); virarChave($(`[data-acao=${acao}] > i`, folha), ligado(classe)); }
+/** A marca do idioma e da seção escolhida escorrega até o lugar novo. */
+const vidros = () => { escorregar($('.linguas', palco), '[aria-pressed=true]', 'inicio'); escorregar($('.linguas', folha), '[aria-pressed=true]', 'folha'); escorregar($('.categorias', palco), '[aria-current=true]', 'secoes'); };
 /** A folha de acessibilidade continua aberta, já do jeito novo, com o foco onde estava. */
-function mostrarAjudas(foco) { for (const b of document.querySelectorAll('.acesso')) b.dataset.ligado = algumaAjuda(); if (folha.open && folha.dataset.tipo === 'acesso') { const y = $('.folha-corpo', folha).scrollTop; pintar(folha, folhaAcesso()); $('.folha-corpo', folha).scrollTop = y; } $(foco, folha.open ? folha : palco)?.focus({ preventScroll: true }); temMais(); }
+function mostrarAjudas(foco) { for (const b of document.querySelectorAll('.acesso')) b.dataset.ligado = algumaAjuda(); if (folha.open && folha.dataset.tipo === 'acesso') { const y = $('.folha-corpo', folha).scrollTop; pintar(folha, folhaAcesso()); $('.folha-corpo', folha).scrollTop = y; } $(foco, folha.open ? folha : palco)?.focus({ preventScroll: true }); temMais(); vidros(); }
 quandoTiverVoz(() => { if (est) { pintar(topo, ['carregando', 'vincular', 'inicio'].includes(tela) ? '' : barraTopo()); if (tela === 'inicio') desenhar(); } });
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-acao]'); if (!b || b.disabled) return;

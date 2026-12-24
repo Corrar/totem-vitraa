@@ -65,7 +65,7 @@ test('Pix: QR, confirmação sozinha, e desistir volta para as formas de pagamen
   try {
     const d = await b.loja('Café'); await d.ok('PUT', '/api/painel/pix', { token: 'APP_USR-1234567890123456' }); await d.ok('PATCH', '/api/painel/loja', { nomeCliente: 'nao', perguntarConsumo: false }); await d.ok('POST', '/api/painel/produtos', { nome: 'Café', preco: 600, codigo: '555' });
     const t = await totem(d, b.base, { viewport: { width: 1280, height: 800 } }); const { p } = t; await bipar(p, '555'); await p.click('.lado [data-acao=fechar-pedido]'); await p.click('[data-acao=pagar][data-v=pix]'); await p.locator('.pix .qr svg').waitFor(); assert.match((await p.locator('#pix-tempo').textContent())!, /^$|Vale por mais [45]:/);
-    const qr = await readBarcodes(new Uint8Array(await p.screenshot()), { formats: ['QRCode'] }); assert.match(qr[0].text, /^000201pix-/);
+    await p.evaluate(() => Promise.allSettled(document.getAnimations().filter((x) => (x as CSSAnimation).animationName === 'entra').map((x) => x.finished))); const qr = await readBarcodes(new Uint8Array(await p.screenshot()), { formats: ['QRCode'] }); assert.match(qr[0].text, /^000201pix-/);
     await p.click('text=Cancelar o Pix'); await p.locator('text=Como você quer pagar?').waitFor(); assert.equal(cob.get('1').status, 'cancelled');
     await p.click('[data-acao=pagar][data-v=pix]'); await p.locator('.pix .qr svg').waitFor(); cob.get('2').status = 'approved'; await p.locator('.fim:has-text("Pago!")').waitFor(); assert.deepEqual((await pedidos(d)).map((x) => x.estado).sort(), ['cancelado', 'confirmado']); assert.deepEqual(t.erros, []); await t.ctx.close();
   } finally { await b.fim(); await mp.fim(); }

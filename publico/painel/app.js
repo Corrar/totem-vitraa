@@ -1,5 +1,6 @@
 import { $, api, aplicarCor, html, pintar, realce, reais } from '/comum/util.js';
 import { aDescontar, codigos, imprimir } from '/comum/cupom.js';
+import { vestirListas } from '/comum/vidro.js';
 import { numeros } from '/painel/numeros.js';
 import { promocoes } from '/painel/promocoes.js';
 import { abrir, avisar, campo, confirmar, emCentavos, emReais, fechar, formulario, hora, horarioDito, horarios, janela, lista, marca, quando, quandoSair } from '/painel/pecas.js';
@@ -256,4 +257,5 @@ async function aparencia(c) {
   pintarLogo();
   formulario($('[data-senha]', c), async (d, x) => { await api('POST', P + 'senha', d); x.reset(); avisar('Senha trocada. As outras sessões saíram.'); });
 }
+vestirListas();
 void comecar();

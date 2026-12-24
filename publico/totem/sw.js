@@ -1,6 +1,6 @@
 // Guarda a tela para abrir sem internet. Os pedidos e o cardápio quem guarda é o app.js.
 const CASCA = 'casca-__VERSAO__'; const FOTOS = 'fotos';
-const ARQUIVOS = ['/totem/', '/totem/app.js', '/totem/desenhos.js', '/totem/teclado.js', '/totem/guarda.js', '/totem/idiomas.js', '/totem/esperteza.js', '/totem/contagem.js', '/comum/voz.js', '/totem/estilo.css', '/comum/base.css', '/comum/util.js', '/comum/cupom.js', '/fontes/bricolage.woff2', '/fontes/geist.woff2', '/totem/manifest.webmanifest', '/totem/icone.svg'];
+const ARQUIVOS = ['/totem/', '/totem/app.js', '/totem/desenhos.js', '/totem/teclado.js', '/totem/guarda.js', '/totem/idiomas.js', '/totem/esperteza.js', '/totem/contagem.js', '/comum/voz.js', '/totem/estilo.css', '/comum/base.css', '/comum/util.js', '/comum/vidro.js', '/comum/vidro.css', '/comum/cupom.js', '/fontes/bricolage.woff2', '/fontes/geist.woff2', '/totem/manifest.webmanifest', '/totem/icone.svg'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CASCA).then((c) => c.addAll(ARQUIVOS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('casca-') && k !== CASCA).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 
