@@ -1,8 +1,9 @@
 import { $, api, aplicarCor, bruto, ErroApi, html, pintar, preco, realce, reais } from '/comum/util.js';
 import { imprimir } from '/comum/cupom.js';
 import { calar, dizer, quandoTiverVoz, soletrar, temVoz } from '/comum/voz.js';
-import { escorregar, nascer, virarChave } from '/comum/vidro.js';
+import { escorregar, virarChave } from '/comum/vidro.js';
 import { acender, focoNaIlha, ligarVidro, virarTela } from '/totem/ilhas.js';
+import { abrirDe, avancarPasso, chegarDaBorda, deslizar, fecharPara, guardarSaida, mostrarDiferenca, pulsar, trocarTela, trocarTexto } from '/totem/movimento.js';
 import { girar } from '/totem/vez.js';
 import { contar, mandar, naoAchou } from '/totem/contagem.js';
 import { dentro, procurar, sugerir } from '/totem/esperteza.js';
@@ -40,7 +41,7 @@ const subirRecado = () => {
 };
 /** `bom`: deu certo (vem com o ✓); sem ele, é um aviso que pede atenção. */
 function avisar(m, ms = 5000, bom = false) {
-  recado.dataset.tipo = bom ? 'bom' : 'aviso'; recado.textContent = m; recado.hidden = false; subirRecado(); clearTimeout(tRecado); tRecado = setTimeout(calarRecado, ms);
+  const estava = !recado.hidden; recado.dataset.tipo = bom ? 'bom' : 'aviso'; recado.textContent = m; recado.hidden = false; if (estava) pulsar(recado); subirRecado(); clearTimeout(tRecado); tRecado = setTimeout(calarRecado, ms);
   ditar(); if (ouvindo) dizer(m, lingua(), { fila: Date.now() - leuEm < 400 });
 }
 /** Com a folha aberta, o leitor de tela só lê o que está dentro dela. Um instante depois, porque a mudança
@@ -56,15 +57,20 @@ const aVista = (x) => !x.disabled && (x.checkVisibility ? x.checkVisibility() : 
 function comFoco(f) {
   focoNaIlha();
   const e = document.activeElement, onde = folha.contains(e) ? folha : document, alvo = endereco(e); f();
-  if (alvo && !e.isConnected) ([...onde.querySelectorAll(alvo)].find(aVista) ?? [...onde.querySelectorAll('h1[tabindex], h2[tabindex]')].find(aVista))?.focus({ preventScroll: true });
+  if (alvo && (!e.isConnected || e.closest('[inert]'))) ([...onde.querySelectorAll(alvo)].find(aVista) ?? [...onde.querySelectorAll('h1[tabindex], h2[tabindex]')].find(aVista))?.focus({ preventScroll: true });
 }
-function abrirFolha(tipo, conteudo) { if (recado.dataset.tipo === 'bom') calarRecado(); if (!folha.open) abriu = endereco(document.activeElement); folha.dataset.tipo = tipo; folha.scrollTop = 0; pintar(folha, conteudo); if (!folha.open) { const e = document.activeElement, de = e && e !== document.body ? e.getBoundingClientRect() : null; folha.showModal(); nascer(folha, de); } if (!recado.hidden) subirRecado(); temMais(); vidros(); if (ouvindo) ler(); }
+/** O cartão de onde a folha do produto saiu, se ainda estiver na tela: é para lá que ela volta. */
+const doCartao = () => (folha.dataset.tipo === 'produto' && escolha ? $(`.cartao[data-v="${CSS.escape(String(escolha.p.id))}"]`, palco) : null);
+const fecharFolha = () => fecharPara(folha, doCartao());
+let abriuEm = 0;
+function abrirFolha(tipo, conteudo) { if (!folha.open) abriuEm = performance.now(); if (recado.dataset.tipo === 'bom') calarRecado(); if (!folha.open) abriu = endereco(document.activeElement); folha.dataset.tipo = tipo; folha.scrollTop = 0; pintar(folha, conteudo); if (!folha.open) abrirDe(folha, doCartao(), () => folha.showModal()); if (!recado.hidden) subirRecado(); temMais(); vidros(); if (ouvindo) ler(); }
 function ir(nova) {
   if (tela === 'busca' && nova !== 'busca' && v.busca.trim().length >= 3 && !procurar(est.produtos, est.categorias, v.busca).length) naoAchou(v.busca);
   if (nova === 'pagamento') v.precoMudou = false;
-  tela = nova; document.body.dataset.tela = nova; calarRecado();
-  if (folha.open) folha.close();
+  const de = tela, saida = guardarSaida(palco), veio = $('.passos', topo) ? passo() : null; tela = nova; document.body.dataset.tela = nova; calarRecado();
+  if (folha.open) fecharFolha();
   palco.classList.remove('entra'); desenhar(); palco.scrollTop = 0; void palco.offsetWidth; palco.classList.add('entra');
+  trocarTela(saida, palco, de, nova); if (veio === null) chegarDaBorda($('.barra', topo)); else avancarPasso($('.passos', topo), veio);
   const h = $('h1', palco); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
   if (ouvindo && est) ler();
   mexeu();
@@ -207,7 +213,7 @@ function achados() {
 const linha = (i) => { const n = i.n, p = produto(i.produtoId); return html`<li><span class="linha-foto">${retrato(p)}</span><div class="linha-nome"><b>${p.nome}</b></div><span class="linha-preco">${reais(precoItem(i) * i.quantidade)}</span><div class="passo">${est.loja.observacoes && est.loja.modo === 'comida' ? html`<button type="button" class="anotar" data-acao="obs" data-v="${n}">${icone('lapis')}${t('Observação')}</button>` : ''}<span class="conta-n"><button type="button" data-acao="menos" data-v="${n}" aria-label="${i.quantidade === 1 ? t('Tirar') : t('Menos um')}: ${p.nome}">${icone(i.quantidade === 1 ? 'lixo' : 'menos')}</button><span class="n" role="img" aria-label="${t('Quantidade')}: ${i.quantidade}">${i.quantidade}</span><button type="button" data-acao="mais-um" data-v="${n}" aria-label="${t('Mais um')}: ${p.nome}">${icone('mais')}</button></span></div>${nomesOpcoes(i).length || i.obs ? html`<p class="linha-extras">${nomesOpcoes(i).join(', ')}${i.obs ? html`<span class="obs">“${i.obs}”</span>` : ''}</p>` : ''}</li>`; };
 const sacola = (naFolha) => html`<div class="tira"><h2 tabindex="-1" ${bruto(naFolha ? 'id="folha-t" autofocus' : '')}>${t('Seu pedido')}</h2>${v.itens.length ? html`<ul>${v.itens.map(linha)}</ul><p class="soma"><span>${t('Total')}</span>${totalVivo(naFolha ? 'folha' : 'lado')}</p>` : html`<div class="vazia">${figura('sacola')}<p>${t('Toque nos produtos para colocar aqui.')}</p></div>`}</div><button type="button" class="principal" data-acao="fechar-pedido" ${bruto(v.itens.length ? '' : 'disabled')}><span>${t('Pagar')}</span>${icone('seta')}</button>`;
 const rodape = () => (v.itens.length ? html`<button type="button" class="principal ver ${recente ? 'pula' : ''}" data-acao="ver-sacola"><span class="quantos">${icone('sacola')}<span>${quantos()} ${quantos() === 1 ? t('item') : t('itens')}</span></span><b>${t('Ver pedido')}</b>${totalVivo('rodape')}</button>` : html`<p class="dica">${icone('dedo')}${t('Toque nos produtos para colocar na sacola')}</p>`);
-const mudouSacola = () => comFoco(repintarSacola);
+const mudouSacola = () => comFoco(() => mostrarDiferenca(() => (tela === 'cardapio' ? [$('#lado'), $('#rodape')] : [palco]).concat(folha.open ? folha : []), repintarSacola));
 function repintarSacola() {
   // O desconto foi calculado sobre outra sacola.
   v.cupom = null;
@@ -218,7 +224,7 @@ function repintarSacola() {
     temMais();
   } else if (tela === 'busca') { const a = $('#achados'), y = a.scrollTop; pintar(a, achados()).scrollTop = y; } else if (tela === 'sugestoes') desenhar();
   recente = null;
-  if (folha.open && folha.dataset.tipo === 'sacola') { if (v.itens.length) pintarFolhaSacola(); else folha.close(); }
+  if (folha.open && folha.dataset.tipo === 'sacola') { if (v.itens.length) pintarFolhaSacola(); else fecharFolha(); }
   acender();
 }
 /** Tocar em + no fim de uma sacola comprida não pode jogar a lista de volta para o começo. */
@@ -255,7 +261,7 @@ function folhaProduto() {
   return html`${dito()}<div class="escolha"><div class="escolha-topo ${p.imagem ? 'com-foto' : ''}">${retrato(p)}<div><h2 id="folha-t" tabindex="-1" autofocus>${p.nome}</h2>${p.descricao ? html`<p class="texto">${p.descricao}</p>` : ''}</div></div>${p.adicionais.map(grupo)}</div>
     <div class="acoes fixas">${voltar('fechar-folha')}<div class="passo"><button type="button" data-acao="qtd" data-v="-1" aria-label="${t('Menos um')}" ${bruto(quantidade === 1 ? 'disabled' : '')}>${icone('menos')}</button><span class="n" aria-live="polite">${quantidade}</span><button type="button" data-acao="qtd" data-v="1" aria-label="${t('Mais um')}">${icone('mais')}</button></div><button type="button" class="principal" data-acao="colocar">${falta ? html`<span>${t('Escolha: {x}', { x: falta.nome })}</span>${icone('desce')}` : html`<span>${t('Colocar')}</span>${preco(precoItem({ produtoId: p.id, opcoes: [...opcoes] }) * quantidade)}`}</button></div>`;
 }
-function redesenharProduto(foco) { const y = $('.escolha').scrollTop; pintar(folha, folhaProduto()); $('.escolha').scrollTop = y; foco && $(foco, folha)?.focus({ preventScroll: true }); }
+function redesenharProduto(foco) { mostrarDiferenca(() => [folha], () => { const y = $('.escolha').scrollTop; pintar(folha, folhaProduto()); $('.escolha').scrollTop = y; }); foco && $(foco, folha)?.focus({ preventScroll: true }); }
 
 // ── Pagar ──
 const cpf = (d) => (d.length > 11 ? d : d.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2'));
@@ -368,7 +374,7 @@ function aplicar(e) {
   if (fora.length || preco) { v.cupom = null; v.precoMudou = tela !== 'pagamento'; if (comprando) avisar(t(fora.length ? 'Um item da sacola acabou ou mudou. Confira o pedido.' : 'Um preço mudou agora há pouco. Confira a sacola de novo.'), 7000); }
   if (escolha && folha.open && folha.dataset.tipo === 'produto') {
     const p = produto(escolha.p.id); const oQueVe = (x) => JSON.stringify([x.nome, x.preco, x.adicionais]);
-    if (p?.disponivel && oQueVe(p) === oQueVe(escolha.p)) escolha.p = p; else { folha.close(); avisar(t('Este produto mudou agora há pouco. Escolha de novo.'), 7000); }
+    if (p?.disponivel && oQueVe(p) === oQueVe(escolha.p)) escolha.p = p; else { fecharFolha(); avisar(t('Este produto mudou agora há pouco. Escolha de novo.'), 7000); }
   }
   v.categoria = categorias().some((c) => c.id === v.categoria) ? v.categoria : categorias()[0]?.id ?? null;
   return comprando && (fora.length > 0 || preco);
@@ -402,7 +408,7 @@ async function buscar(quieto) {
     conferirHora();
   }
   if (tela === 'carregando' || tela === 'vincular') ir('inicio');
-  else if (tela === 'inicio') { if (estadoNovo && !folha.open) location.reload(); else desenhar(); } else if (aMostra() !== antes) {
+  else if (tela === 'inicio') { if (estadoNovo && !folha.open) location.reload(); else if (aMostra() !== antes) desenhar(); } else if (aMostra() !== antes) {
     if (tela === 'cardapio') { refazer(); if (folha.open && folha.dataset.tipo === 'sacola') pintarFolhaSacola(); }
     else if (tela === 'busca') { const a = $('#achados'), y = a.scrollTop; pintar(a, achados()).scrollTop = y; } else if (tela === 'pagamento') desenhar();
   }
@@ -494,7 +500,7 @@ function tecla(x) {
   if (k !== 'documento' && x.length === 1 && !/[\p{L}\d .,'-]/u.test(x)) return;
   v[k] = digitar(v[k], x, max);
   if (k === 'cupomTexto') v[k] = v[k].toUpperCase(); else if (k === 'obs') v[k] = v[k].slice(0, 1).toUpperCase() + v[k].slice(1).toLowerCase();
-  if (k === 'busca') { pintar($('#campo'), v.busca || html`<span>${t('Digite o nome')}</span>`); pintar($('#achados'), achados()); return; }
+  if (k === 'busca') { pintar($('#campo'), v.busca || html`<span>${t('Digite o nome')}</span>`); mostrarDiferenca(() => [$('#achados')], () => pintar($('#achados'), achados())); return; }
   const vazio = { documento: '000.000.000-00', nome: t('Seu primeiro nome'), obs: t('Ex.: sem cebola'), cupomTexto: t('Código') }[k];
   pintar($('#campo'), (k === 'documento' ? cpf(v.documento) : v[k]) || html`<span>${vazio}</span>`);
   const b = $('[data-acao=nome-ok] span'); if (b) b.textContent = v.nome.trim() || est.loja.nomeCliente === 'obrigatorio' ? t('Continuar') : t('Pular');
@@ -509,20 +515,20 @@ async function usarCupom() {
 const ACOES = {
   comecar() { if (!est.loja.aberto) return avisar(t('A loja está fechada agora.')); telaCheia(); contar('comecou'); v = { ...zerado(), categoria: categorias()[0]?.id ?? null }; ir(est.loja.modo === 'comida' && est.loja.perguntarConsumo ? 'consumo' : 'cardapio'); },
   consumo(x) { v.consumo = x; ir('cardapio'); }, cardapio() { ir('cardapio'); }, cancelar() { if (v.itens.length) abrirFolha('cancelar', folhaCancelar()); else recomecar(); }, descer() { const x = $('#vitrine'); x.scrollBy({ top: x.clientHeight * .8, behavior: 'smooth' }); }, buscar() { v.busca = ''; ir('busca'); }, recomecar, continuo() { pararPergunta(); mexeu(); },
-  categoria(x) { v.categoria = x; v.limite = 90; desenhar(); $(`.categorias [data-v="${CSS.escape(x)}"]`)?.focus({ preventScroll: true }); }, mais() { v.limite += 90; mudouSacola(); }, produto(x) { abrirProduto(produto(x)); },
+  categoria(x) { const ids = categorias().map((c) => c.id), lado = Math.sign(ids.indexOf(x) - ids.indexOf(v.categoria ?? ids[0])), casa = naCasa(); v.categoria = x; v.limite = 90; desenhar(); deslizar($('#vitrine'), lado); if (casa && !naCasa()) chegarDaBorda($('.categorias')); $(`.categorias [data-v="${CSS.escape(x)}"]`)?.focus({ preventScroll: true }); }, mais() { v.limite += 90; mudouSacola(); }, produto(x) { abrirProduto(produto(x)); },
   menos(n) { const i = deLinha(n); if (!i) return; if (--i.quantidade < 1) v.itens = v.itens.filter((x) => x !== i); mudouSacola(); dizerQuantos(i.quantidade); }, 'mais-um'(n) { const i = deLinha(n); if (!i || !cabe(i.produtoId, 1)) return; i.quantidade = Math.min(99, i.quantidade + 1); mudouSacola(); dizerQuantos(i.quantidade); },
-  'ver-sacola'() { abrirFolha('sacola', folhaSacola()); }, 'fechar-folha'() { folha.close(); if (ouvindo) ler(); },
+  'ver-sacola'() { abrirFolha('sacola', folhaSacola()); }, 'fechar-folha'() { fecharFolha(); if (ouvindo) ler(); },
   opcao(id, b) {
     const g = escolha.p.adicionais.find((x) => x.id === b.dataset.g);
     if (escolha.opcoes.has(id)) escolha.opcoes.delete(id); else { if (g.max === 1) g.opcoes.forEach((o) => escolha.opcoes.delete(o.id)); if (doGrupo(g) >= g.max) return avisar(t('Em {x}, escolha até {n}.', { x: g.nome, n: g.max })); escolha.opcoes.add(id); }
     redesenharProduto(`[data-v="${CSS.escape(id)}"]`);
   },
   qtd(d) { escolha.quantidade = Math.min(99, Math.max(1, escolha.quantidade + Number(d))); redesenharProduto(`[data-acao=qtd][data-v="${d}"]`); dizerQuantos(escolha.quantidade); },
-  colocar() { const f = escolha.p.adicionais.find((g) => doGrupo(g) < g.min); if (f) { $(`[data-grupo="${CSS.escape(f.id)}"]`, folha).scrollIntoView({ block: 'center', behavior: 'smooth' }); return; } const { p, opcoes, quantidade } = escolha; if (por(p.id, [...opcoes], quantidade)) { folha.close(); avisar(t('{x} na sacola', { x: curto(p.nome) }), 2200, true); } },
+  colocar() { const f = escolha.p.adicionais.find((g) => doGrupo(g) < g.min); if (f) { $(`[data-grupo="${CSS.escape(f.id)}"]`, folha).scrollIntoView({ block: 'center', behavior: 'smooth' }); return; } const { p, opcoes, quantidade } = escolha; if (por(p.id, [...opcoes], quantidade)) { fecharFolha(); avisar(t('{x} na sacola', { x: curto(p.nome) }), 2200, true); } },
   'fechar-pedido'() { if (!v.itens.length) return; if (!v.foiPagar) { v.foiPagar = true; contar('foi_pagar'); } seguir(); }, 'sugestoes-ok'() { seguir(); },
   obs(n) { const i = deLinha(n); if (!i) return; v.obsDe = i.n; v.obs = i.obs ?? ''; ir('obs'); }, 'obs-ok'() { const i = deLinha(v.obsDe); const o = v.obs.trim(); if (i) { if (o) i.obs = o; else delete i.obs; } ir('cardapio'); },
   cupom() { v.cupomTexto = ''; ir('cupom'); }, 'cupom-ok'() { void usarCupom(); }, 'tirar-cupom'() { v.cupom = null; ir('pagamento'); },
-  idioma(x) { falar(x); refazer(); mostrarAjudas(`[data-acao=idioma][data-v=${x}]`); if (ouvindo) ler(); }, ouvir() { ouvindo = !ouvindo; if (ouvindo) contar('ajuda_usada'); else calar(); mostrarAjudas('[data-acao=ouvir]'); virarChave($('[data-acao=ouvir] > i', folha), ouvindo); if (ouvindo) ler(); }, acesso() { abrirFolha('acesso', folhaAcesso()); },
+  idioma(x) { const saida = guardarSaida(palco); falar(x); refazer(); trocarTexto(saida); mostrarAjudas(`[data-acao=idioma][data-v=${x}]`); if (ouvindo) ler(); }, ouvir() { ouvindo = !ouvindo; if (ouvindo) contar('ajuda_usada'); else calar(); mostrarAjudas('[data-acao=ouvir]'); virarChave($('[data-acao=ouvir] > i', folha), ouvindo); if (ouvindo) ler(); }, acesso() { abrirFolha('acesso', folhaAcesso()); },
   tecla, 'nome-ok'() { if (!v.nome.trim() && est.loja.nomeCliente === 'obrigatorio') return avisar(t('Digite seu nome para a gente chamar você.')); v.nomeVisto = true; seguir(); v.nomeVisto = false; },
   'documento-ok'() { if (v.documento.length !== 11) return avisar(t('O CPF tem 11 números.')); void pagar('pix'); }, pagamento() { ir('pagamento'); },
   pagar(x) { void pagar(x); }, desistir() { void desistir(); },
@@ -543,7 +549,8 @@ document.addEventListener('click', (e) => {
   ACOES[b.dataset.acao](b.dataset.v, b);
   if (!ocioso.open) mexeu();
 });
-folha.addEventListener('click', (e) => { if (e.target === folha) folha.close(); });
+folha.addEventListener('cancel', (e) => { if (e.target !== folha) return; e.preventDefault(); fecharFolha(); });
+folha.addEventListener('click', (e) => { if (e.target === folha && performance.now() - abriuEm > 400) fecharFolha(); }); // toque duplo no cartão: o segundo cai fora da folha, que ainda está subindo
 folha.addEventListener('close', () => { const e = document.activeElement; if (abriu && (e === document.body || folha.contains(e))) [...palco.querySelectorAll(abriu)].find(aVista)?.focus({ preventScroll: true }); abriu = null; });
 ocioso.addEventListener('cancel', (e) => { e.preventDefault(); ACOES.continuo(); });
 for (const e of ['contextmenu', 'gesturestart', 'dragstart']) addEventListener(e, (x) => x.preventDefault());

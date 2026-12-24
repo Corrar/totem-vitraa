@@ -28,7 +28,7 @@ test('preço muda com a sacola aberta: o cliente vê o novo antes de fechar', as
 test('produto aberto na tela: mudança em outro não fecha; mudança nele avisa', async () => {
   const { d, novo } = await loja(); const g = [{ nome: 'Extras', min: 0, max: 1, opcoes: [{ nome: 'Queijo', preco: 200 }] }]; const id = await novo('Xis', 2000, { adicionais: g }); const outro = await novo('Suco', 500);
   const t = await totem(d); const { p } = t; await p.click('.tocar'); await p.click('.cartao:has-text("Xis")'); await p.click('.opcoes >> text=Queijo'); await muda(d, outro, { preco: 600 }); await p.locator('.cartao:has-text("Suco"):has-text("6")').waitFor({ state: 'attached' });
-  assert.equal(await p.locator('dialog [aria-pressed=true]').count(), 1, 'a escolha continua'); await muda(d, id, { preco: 2100 }); await p.locator('#recado:has-text("Escolha de novo")').waitFor(); assert.ok(!(await p.locator('#folha').isVisible())); await t.ctx.close();
+  assert.equal(await p.locator('dialog [aria-pressed=true]').count(), 1, 'a escolha continua'); await muda(d, id, { preco: 2100 }); await p.locator('#recado:has-text("Escolha de novo")').waitFor(); await p.locator('#folha').waitFor({ state: 'hidden' }); await t.ctx.close();
 });
 test('observação vai para o item certo mesmo se outro sai da sacola no meio', async () => {
   const { d, novo } = await loja(); const um = await novo('Pastel', 900); await novo('Coxinha', 700);

@@ -1,5 +1,5 @@
-// Peças de vidro: a lista que nasce do botão, a bolha que escorrega de uma aba para a outra, a chave que estica
-// e a folha que sai de onde se tocou. Fechar é a mesma animação ao contrário, e dá para mudar de ideia no meio.
+// Peças de vidro: a lista que nasce do botão, a bolha que escorrega de uma aba para a outra e a chave que
+// estica. Fechar é a mesma animação ao contrário, e dá para mudar de ideia no meio.
 // Tudo é enfeite por cima do que já funciona: com "menos movimento" ligado no aparelho, nada se mexe.
 import { $, bruto, html, pintar } from '/comum/util.js';
 
@@ -119,11 +119,4 @@ export function escorregar(grupo, qual, chave) {
 export function virarChave(trilho, ligada, curso = '1.6em') {
   if (!trilho || calmo()) return; const p = (x, s) => ({ transform: `translateX(${x}) scaleX(${s})` });
   trilho.animate([p(ligada ? '0em' : curso, 1), { ...p(`calc(${curso} / 2)`, 1.45), offset: .45 }, { ...p(ligada ? curso : '0em', .9), offset: .8 }, p(ligada ? curso : '0em', 1)], { duration: 360, easing: 'ease-out', pseudoElement: '::after' });
-}
-
-// ── A folha que sai de onde se tocou ──
-export function nascer(folha, de) {
-  if (!de || calmo()) return; const r = folha.getBoundingClientRect(); if (!de.width || !r.width) return;
-  const dx = de.left + de.width / 2 - (r.left + r.width / 2), dy = de.top + de.height / 2 - (r.top + r.height / 2);
-  folha.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${Math.max(.08, de.width / r.width)}, ${Math.max(.05, de.height / r.height)})`, opacity: .2, easing: 'cubic-bezier(.2, .9, .25, 1)' }, { transform: 'translate(0, -6px) scale(1.006, 1.004)', opacity: 1, offset: .72, easing: 'ease-out' }, { transform: 'none', opacity: 1 }], { duration: 380 });
 }

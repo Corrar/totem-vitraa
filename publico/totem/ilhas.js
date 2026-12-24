@@ -29,11 +29,12 @@ export function acender() {
       const props = PROPS[peca](el), dentro = lugar(el), no = vivas.get(chave)?.no ?? Object.assign(document.createElement('span'), { className: `ilha ilha-${peca}` });
       if (peca === 'chave') no.inert = true;
       if (peca === 'total') no.setAttribute('aria-hidden', 'true');
+      const velha = vivas.get(chave); // a tela que sai ainda aparece um instante: volta a ter o botão comum
       const plano = peca === 'total' ? [...dentro.children].slice(1) : [...dentro.childNodes]; for (const x of plano) x.remove();
-      dentro.append(no); el.classList.add('acesa'); vivas.set(chave, { no, el, dentro, plano });
+      dentro.append(no); if (velha) { velha.dentro.append(...velha.plano); velha.el.classList.remove('acesa'); } el.classList.add('acesa'); vivas.set(chave, { no, el, dentro, plano });
       kit.montar(no, peca, props, quebrou);
     }
-    for (const [chave, { no }] of vivas) if (!agora.has(chave)) { kit.desmontar(no); vivas.delete(chave); }
+    for (const [chave, { no, el, dentro, plano }] of vivas) if (!agora.has(chave)) { kit.desmontar(no); no.remove(); dentro.append(...plano); el.classList.remove('acesa'); vivas.delete(chave); }
   } catch (e) { quebrou(e); }
   if (foco?.isConnected && document.activeElement !== foco) foco.focus({ preventScroll: true }); foco = null;
 }

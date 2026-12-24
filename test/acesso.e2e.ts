@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { after, before, describe, it as test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { type Cliente, pdv, subir } from './ajuda.ts';
-import { a, desligar, ligar, totem } from './navegador.ts';
+import { a, assentar, desligar, ligar, totem } from './navegador.ts';
 
 const AXE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 before(ligar); after(desligar);
@@ -23,16 +23,17 @@ async function praca(): Promise<Cliente> {
 describe('acessível e guiado', { concurrency: 2 }, () => {
 /** Contraste, nomes, papéis e estrutura: as regras WCAG 2.1 A e AA. */
 async function axe(p: Page, onde: string, falhas: string[]) {
-  await p.waitForTimeout(700); await p.evaluate(AXE);
+  await p.waitForTimeout(700); await assentar(p); await p.evaluate(AXE);
   const r = await p.evaluate(`axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'], rules: { 'meta-viewport': { enabled: false } } }).then((r) => r.violations.map((v) => v.id + ': ' + v.nodes.map((n) => n.target.join(' ') + ' — ' + (n.any[0]?.message ?? n.all[0]?.message ?? n.none[0]?.message ?? '')).join(' | ')))`) as string[];
   falhas.push(...r.map((x) => `${onde}: ${x}`));
 }
 /** Tudo o que se toca, fora do que rola, está inteiro na tela, com pelo menos 44 px e sem nada na frente. */
 async function alcancavel(p: Page, onde: string, falhas: string[]) {
   // Com a máquina carregada, a folha ainda pode estar abrindo depois do tempo: mede só quando ela assentar.
-  await p.waitForTimeout(450); await p.evaluate(() => Promise.allSettled((document.querySelector('dialog[open]') ?? document.querySelector('#palco'))?.getAnimations().filter((x) => x.effect?.getTiming().iterations !== Infinity).map((x) => x.finished) ?? []).then(() => 0));
+  await p.waitForTimeout(450); await assentar(p);
   const ruins = await p.evaluate(() => { const raiz = document.querySelector('dialog[open]') ?? document; const ruins: string[] = [];
     for (const b of raiz.querySelectorAll<HTMLElement>('button')) {
+      if (b.closest('[inert]')) continue; // é o que está saindo de cena
       const r = b.getBoundingClientRect(); if (!r.width) continue; const nome = (b.getAttribute('aria-label') ?? b.textContent ?? '').trim().slice(0, 40);
       if (!b.matches('.tecla') && (r.width < 44 || r.height < 43.5)) ruins.push(`${nome}: ${Math.round(r.width)}x${Math.round(r.height)}`);
       let rola = false; for (let x = b.parentElement; x && x !== document.body; x = x.parentElement) if (/(auto|scroll)/.test(getComputedStyle(x).overflowY) && x.scrollHeight > x.clientHeight + 1) rola = true;
