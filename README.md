@@ -155,3 +155,7 @@ npm run test:telas    # navegador (Chromium; CHROMIUM=/caminho se não estiver n
 Um processo Node, SQLite embutido, telas em JavaScript sem etapa de construção. A única dependência em produção é
 `qrcode`. Desenho e decisões em `docs/superpowers/specs/`. Letras: Bricolage Grotesque e Geist
 (SIL Open Font License, em `publico/fontes/`).
+
+Ícones: [icons-d2](https://icons.d2studio.dev), das famílias Vadivam (Praveen Juge) nos botões e Sticker (with icons,
+Evergrow) nas figuras de produto, as duas MIT; o aviso de licença vai em `publico/totem/icones.js`. Só os usados entram
+no totem, guardados nele, para funcionar sem internet. Para trocar ou pôr outro, mude `scripts/icones.ts` e rode de novo.

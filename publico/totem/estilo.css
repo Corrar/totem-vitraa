@@ -22,7 +22,7 @@ h1:focus, h2:focus { outline: none; }
 
 /* As figuras: a cor da loja, preto e branco. No fundo da cor da loja, elas se invertem. */
 .figura { --fa: var(--cor); --fb: #0a0a0a; --fc: #fff; --fd: color-mix(in srgb, var(--cor) 50%, #fff); display: block; width: 100%; height: 100%; }
-.figura .a { fill: var(--fa); } .figura .b { fill: var(--fb); } .figura .c { fill: var(--fc); } .figura .d { fill: var(--fd); } .figura .la { stroke: var(--fa); } .figura .lb { stroke: var(--fb); } .figura .lc { stroke: var(--fc); }
+.figura .a { fill: var(--fa); } .figura .b { fill: var(--fb); } .figura .c { fill: var(--fc); } .figura .d { fill: var(--fd); } .figura .la { stroke: var(--fa); } .figura .lb { stroke: var(--fb); } .figura .lc { stroke: var(--fc); } .figura .ld { stroke: var(--fd); } .figura .mal .a { fill: color-mix(in srgb, var(--fa) 38%, #fff); } .figura .bem .a { fill: color-mix(in srgb, var(--fa) 38%, #000); }
 
 body.contraste, body.contraste * { --papel: #000; --papel-2: #000; --folha: #000; --tinta: #fff; --tinta-2: #000; --meia: #fff; --linha: #fff; --oferta: #000; --cor: #ffd400; --forte: #ffd400; --sobre-cor: #000; --brilho: #ffd400; --suave: #000; --cor-texto: #ffd400; --frente: #ffd400; --sobre-frente: #000; --sobre-forte: #000; --miudo: #000; }
 body.contraste .figura { --fb: #fff; --fc: #000; --fd: #ffed9e; }
@@ -310,3 +310,6 @@ dialog[open] { transform: none; clip-path: var(--fica-corte, none); opacity: 1; 
 @media (orientation: portrait) and (min-height: 1251px) { body:not(.alcance) .tela:is(.pagamento, .sugestoes) > .titulo { padding-top: 6vh; } body:not(.alcance) .tela:is(.pagamento, .sugestoes) > .miolo { align-content: start; padding-top: 2vh; } }
 /* Tela pequena, letra pequena: branco sobre a cor da loja só passa em letra grande. */
 @media (max-width: 640px), (max-height: 820px) { :is(.principal.cor:not([data-falta=true]), .ver, .categorias [aria-current=true]) { color: var(--miudo); } }
+/* Sem foto: o número da sacola não some no fundo laranja da oferta, e no celular o + não cobre o desenho. */
+.cartao .sem-foto ~ .tem { box-shadow: 0 0 0 .16em #fff; }
+@media (max-width: 640px) { .cartao-foto > .sem-foto .figura { height: 70%; transform: translateX(-14%); } }

@@ -24,7 +24,7 @@ export function vestirLista(sel) {
   if (sel.dataset.vestido) return; sel.dataset.vestido = '1';
   const id = `vl${++vez}`, rotulo = sel.closest('label'); const nome = sel.getAttribute('aria-label') ?? [...(rotulo?.childNodes ?? [])].filter((n) => n.nodeType === 3).map((n) => n.data.trim()).join(' ').trim();
   const casca = document.createElement('span'); casca.className = 'vl'; sel.before(casca);
-  pintar(casca, html`<button type="button" class="vl-botao" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="${id}" aria-label="${nome}"><span class="vl-valor"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>`);
+  pintar(casca, html`<button type="button" class="vl-botao" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="${id}" aria-label="${nome}"><span class="vl-valor"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8.5a18 18 0 0 0-7 7a18 18 0 0 0-7-7"/></svg></button>`);
   casca.append(sel); sel.tabIndex = -1; sel.setAttribute('aria-hidden', 'true');
   const botao = $('.vl-botao', casca); let camada = null, itens = [], ativo = -1, mexendo = [], fechando = false, letras = '', tLetras, preso = null;
   const mostrar = () => { const o = sel.selectedOptions[0]; $('.vl-valor', botao).textContent = o?.textContent ?? ''; botao.disabled = sel.disabled; botao.classList.toggle('vazio', !sel.value); };
@@ -34,7 +34,7 @@ export function vestirLista(sel) {
   function pintarItens(busca = '') {
     const b = simples(busca.trim()); let g = null; itens = opcoes().filter((x) => !b || simples(x.t).includes(b) || simples(x.g).includes(b));
     const marcado = (t) => { const i = b ? simples(t).indexOf(b) : -1; return i < 0 || simples(t).length !== t.length ? t : html`${t.slice(0, i)}<mark>${t.slice(i, i + b.length)}</mark>${t.slice(i + b.length)}`; };
-    pintar($('[role=listbox]', camada), html`${itens.map((x, i) => { const titulo = x.g && x.g !== g ? html`<li role="presentation" class="vl-grupo">${marcado(x.g)}</li>` : ''; g = x.g; return html`${titulo}<li role="option" id="${id}-${i}" data-i="${i}" aria-selected="${x.v === sel.value}" ${bruto(x.fora ? 'aria-disabled="true"' : '')}><span>${marcado(x.t)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.500 4.500 4.500L19 7"/></svg></li>`; })}${itens.length ? '' : html`<li role="presentation" class="vl-nada">Nada encontrado</li>`}`);
+    pintar($('[role=listbox]', camada), html`${itens.map((x, i) => { const titulo = x.g && x.g !== g ? html`<li role="presentation" class="vl-grupo">${marcado(x.g)}</li>` : ''; g = x.g; return html`${titulo}<li role="option" id="${id}-${i}" data-i="${i}" aria-selected="${x.v === sel.value}" ${bruto(x.fora ? 'aria-disabled="true"' : '')}><span>${marcado(x.t)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 6c-5.097 2.22-9.297 6.137-11.907 11.108L8.625 18l-.485-.862A9.35 9.35 0 0 0 3 12.858"/></svg></li>`; })}${itens.length ? '' : html`<li role="presentation" class="vl-nada">Nada encontrado</li>`}`);
     ir(Math.max(0, itens.findIndex((x) => (b ? !x.fora : x.v === sel.value))), true);
   }
   function ir(i, quieto) {
