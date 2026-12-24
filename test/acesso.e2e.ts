@@ -80,7 +80,7 @@ test('letra maior aumenta, o painel continua aberto e a próxima pessoa encontra
 });
 test('“Ver mais” aparece só enquanto houver produto embaixo, e leva até o fim', async () => {
   const dono = await praca(), t = await totem(dono, a.base, { viewport: { width: 1366, height: 768 } }); const { p } = t; await p.click('.tocar'); await p.click('[data-v=aqui]'); await p.click('[data-acao=categoria]:has-text("Lanches")'); await p.locator('.descer').waitFor();
-  for (let i = 0; i < 8 && await p.locator('.descer').isVisible(); i++) { await p.click('.descer'); await p.waitForTimeout(500); } await p.locator('.descer').waitFor({ state: 'hidden' }); assert.ok(await p.locator('.cartao:has-text("Misto 12")').isVisible()); await p.click('[data-acao=categoria]:has-text("Bebidas")'); await p.waitForTimeout(200); assert.equal(await p.locator('.descer').isVisible(), false); await t.ctx.close();
+  for (let i = 0; i < 8 && await p.locator('.descer').isVisible(); i++) { await p.click('.descer', { timeout: 1500 }).catch(() => undefined); /* a rolagem pode acabar, e o botão sumir, antes do toque */ await p.waitForTimeout(500); } await p.locator('.descer').waitFor({ state: 'hidden' }); assert.ok(await p.locator('.cartao:has-text("Misto 12")').isVisible()); await p.click('[data-acao=categoria]:has-text("Bebidas")'); await p.waitForTimeout(200); assert.equal(await p.locator('.descer').isVisible(), false); await t.ctx.close();
 });
 
 // ── O que se usa cabe inteiro, sem precisar descobrir que rola ──
