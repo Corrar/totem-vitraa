@@ -38,6 +38,11 @@ test('aparelho que diz ter placa boa mas trava ao acender: desiste sozinho e nã
   await p.goto(`${a.base}/totem/?vidro=auto`); for (let i = 0; i < 240 && !(await p.evaluate(`Number(localStorage.getItem('vidro-descansa')) > Date.now()`)); i++) await p.waitForTimeout(250); assert.ok(await p.evaluate(`Number(localStorage.getItem('vidro-descansa')) > Date.now()`)); assert.equal(await p.locator('.ilha').count(), 0); await p.locator('.linguas [data-acao=idioma]').first().waitFor();
   await p.goto(`${a.base}/totem/`); await p.locator('.tocar').waitFor(); await p.waitForTimeout(3000); assert.equal(await p.locator('html.com-vidro').count(), 0); await ctx.close();
 });
+test('dois produtos seguidos com o mesmo nome e preço: a placa não fica vazia', async () => {
+  const { ctx, p, dono } = await totem('?vidro=1'); await dono.ok('POST', '/api/painel/produtos', { nome: 'Suco', preco: 850 }); await p.locator('.pontos i').nth(1).waitFor(); await p.locator('.etiqueta.acesa').waitFor();
+  const vez = () => p.evaluate(`[...document.querySelectorAll('.pontos i')].findIndex((x) => x.classList.contains('este'))`); const antes = await vez(); for (let i = 0; i < 120 && await vez() === antes; i++) await p.waitForTimeout(250); assert.notEqual(await vez(), antes); await p.waitForTimeout(2500);
+  assert.equal(await p.locator('.etiqueta.acesa .dizeres').evaluate((e) => getComputedStyle(e).opacity), '1'); await ctx.close();
+});
 test('se uma peça falha no meio, voltam os botões comuns e o pedido segue', async () => {
   const { ctx, p } = await totem('?vidro=1'); await p.locator('.linguas.acesa').waitFor(); await p.evaluate(`Intl.NumberFormat = function () { throw new Error('quebrou'); }`);
   await p.click('.tocar'); await p.locator('[data-v=levar]').click(); await p.locator('.cartao:has-text("Suco")').first().click(); await p.locator('.ver .preco b').waitFor(); assert.equal(await p.locator('.ilha').count(), 0); assert.match((await p.textContent('.ver'))!, /8,50/); await ctx.close();

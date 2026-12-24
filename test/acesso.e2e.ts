@@ -29,7 +29,8 @@ async function axe(p: Page, onde: string, falhas: string[]) {
 }
 /** Tudo o que se toca, fora do que rola, está inteiro na tela, com pelo menos 44 px e sem nada na frente. */
 async function alcancavel(p: Page, onde: string, falhas: string[]) {
-  await p.waitForTimeout(450);
+  // Com a máquina carregada, a folha ainda pode estar abrindo depois do tempo: mede só quando ela assentar.
+  await p.waitForTimeout(450); await p.evaluate(() => Promise.allSettled((document.querySelector('dialog[open]') ?? document.querySelector('#palco'))?.getAnimations().filter((x) => x.effect?.getTiming().iterations !== Infinity).map((x) => x.finished) ?? []).then(() => 0));
   const ruins = await p.evaluate(() => { const raiz = document.querySelector('dialog[open]') ?? document; const ruins: string[] = [];
     for (const b of raiz.querySelectorAll<HTMLElement>('button')) {
       const r = b.getBoundingClientRect(); if (!r.width) continue; const nome = (b.getAttribute('aria-label') ?? b.textContent ?? '').trim().slice(0, 40);

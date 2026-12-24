@@ -3,6 +3,7 @@ import { imprimir } from '/comum/cupom.js';
 import { calar, dizer, quandoTiverVoz, soletrar, temVoz } from '/comum/voz.js';
 import { escorregar, nascer, virarChave } from '/comum/vidro.js';
 import { acender, focoNaIlha, ligarVidro, virarTela } from '/totem/ilhas.js';
+import { girar } from '/totem/vez.js';
 import { contar, mandar, naoAchou } from '/totem/contagem.js';
 import { dentro, procurar, sugerir } from '/totem/esperteza.js';
 import { erroDito, falar, idioma, IDIOMAS, t } from '/totem/idiomas.js';
@@ -69,8 +70,10 @@ function ir(nova) {
   mexeu();
 }
 function desenhar() {
+  const mesma = palco.classList.contains('entra');
   comFoco(() => { pintar(topo, ['carregando', 'vincular', 'inicio'].includes(tela) ? '' : barraTopo()); pintar(palco, TELAS[tela]()); });
   if (tela === 'cardapio') centrarCategoria();
+  if (tela === 'inicio') girarVitrine(mesma);
   vidros();
   temMais();
 }
@@ -114,9 +117,14 @@ const chamarizes = () => { const peso = (p) => (p.promocao ? 0 : p.destaque ? 1 
 /** A frase é da loja, com até 60 letras: quanto maior a frase (ou a palavra mais comprida), menor a letra. De 10 (cheia) a 4. */
 const tamanhoDaFrase = (f) => Math.max(4, Math.floor(10 * Math.min(1, Math.sqrt(20 / f.length), 10 / Math.max(...f.split(/\s+/).map((x) => x.length)))));
 let vezDo = 0;
+const rosto = (p) => (p.imagem ? html`<img src="${p.imagem}" alt="" data-desenho="${desenhoDe(p)}">` : figura(desenhoDe(p)));
+const dizeres = (p) => html`<span class="dizeres"><em>${p.nome}</em>${p.precoCheio ? html`<s>${reais(p.precoCheio)}</s>` : ''}${preco(p.preco)}</span>`;
 const heroi = () => { const ps = chamarizes(); if (!ps.length) return html`<span class="disco">${figura(est.loja.modo === 'varejo' ? 'sacola' : 'burger')}</span>`; const p = ps[vezDo % ps.length];
-  return html`<span class="disco ${p.imagem ? 'com-foto' : ''}">${p.imagem ? html`<img src="${p.imagem}" alt="" data-desenho="${desenhoDe(p)}">` : figura(desenhoDe(p))}</span><span class="etiqueta vidro" data-ilha="placa"><em>${p.nome}</em>${p.precoCheio ? html`<s>${reais(p.precoCheio)}</s>` : ''}${preco(p.preco)}</span>${ps.length > 1 ? html`<span class="pontos">${ps.map((_, i) => html`<i class="${i === vezDo % ps.length ? 'este' : ''}"></i>`)}</span>` : ''}`; };
-setInterval(() => { if (tela !== 'inicio' || !est?.loja.aberto || matchMedia('(prefers-reduced-motion: reduce)').matches) return; vezDo++; const h = $('#heroi'); if (h) { pintar(h, heroi()); acender(); } }, 6000);
+  return html`<span class="disco ${p.imagem ? 'com-foto' : ''}">${rosto(p)}</span><span class="etiqueta vidro" data-ilha="placa">${dizeres(p)}</span>${ps.length > 1 ? html`<span class="pontos vidro-escuro">${ps.map((_, i) => html`<i class="${i === vezDo % ps.length ? 'este' : ''}"><b></b></i>`)}</span>` : ''}`; };
+/** A etiqueta é outra a cada vez, mas a placa de vidro é a mesma: `acender` a leva para a nova. */
+function trocarDizeres(p) { const e = $('#heroi .etiqueta'); if (!e) return; const nova = e.cloneNode(false); nova.classList.remove('acesa'); nova.classList.add('troca'); pintar(nova, dizeres(p)); e.replaceWith(nova); acender(); }
+const girarVitrine = (mesma) => girar(est?.loja.aberto ? $('#heroi') : null, { vez: vezDo, mesma, itens: chamarizes, virou: (n) => { vezDo = n; }, refazer: () => { if (tela === 'inicio') desenhar(); }, dizer: trocarDizeres,
+  camada: (p, comFoto) => { const x = document.createElement('template'); pintar(x, rosto(comFoto ? p : { ...p, imagem: '' })); return document.importNode(x.content.firstElementChild, true); /* dentro do template a foto não carrega */ } });
 
 const TELAS = {
   carregando: () => html`<section class="tela espere"><div class="miolo"><h1>${realce(t('Só um instante…'))}</h1>${v.erro ? html`<p class="texto">${v.erro}</p>` : ''}<div class="espera" aria-hidden="true"></div></div></section>`,
