@@ -10,7 +10,7 @@ export const desligar = async () => { await nav.close(); await a.fim(); };
 
 export type Tela = { ctx: BrowserContext; p: Page; erros: string[] };
 export async function abrir(opcoes: Parameters<Browser['newContext']>[0] = {}): Promise<Tela> {
-  const ctx = await nav.newContext({ viewport: { width: 1080, height: 1920 }, hasTouch: true, ...opcoes }); const p = await ctx.newPage(); p.setDefaultTimeout(8_000);
+  const ctx = await nav.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true, ...opcoes }); const p = await ctx.newPage(); p.setDefaultTimeout(8_000);
   const erros: string[] = []; p.on('pageerror', (e) => erros.push(e.message)); p.on('console', (m) => { if (/Content Security Policy|Uncaught/.test(m.text())) erros.push(m.text()); });
   return { ctx, p, erros };
 }

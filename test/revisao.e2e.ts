@@ -37,7 +37,7 @@ test('observação vai para o item certo mesmo se outro sai da sacola no meio', 
   const [x] = await pedidos(d); assert.deepEqual(x.itens.map((i: any) => [i.nome, i.obs]), [['Coxinha', 'Sal']]); await t.ctx.close();
 });
 test('contraste ligado na tela inicial e ninguém mexeu: volta ao normal', async () => {
-  const { d, novo } = await loja(); await novo('Pastel', 900); const t = await totem(d); const { p } = t; await p.clock.install(); await p.reload(); await p.locator('.tocar').waitFor(); await p.click('[data-acao=contraste]'); await p.click('[data-acao=idioma][data-v=en]'); assert.ok(await p.locator('body.contraste').count());
+  const { d, novo } = await loja(); await novo('Pastel', 900); const t = await totem(d); const { p } = t; await p.clock.install(); await p.reload(); await p.locator('.tocar').waitFor(); await p.click('[data-acao=acesso]'); await p.click('dialog [data-acao=contraste]'); await p.click('dialog [data-acao=idioma][data-v=en]'); assert.match(await p.evaluate('document.body.className') as string, /contraste/);
   await p.clock.runFor(31_000); await p.locator('body:not(.contraste) .tocar:has-text("Toque")').waitFor(); await t.ctx.close();
 });
 test('sem internet, o totem fecha na hora de fechar', async () => {

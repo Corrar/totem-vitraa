@@ -26,10 +26,12 @@ describe('segunda revisão', { concurrency: 3 }, () => {
 test('recado aparece por cima da sacola aberta, e a lista não volta para o começo', async () => {
   const { d, novo } = await loja(); for (let i = 1; i <= 14; i++) await novo(`Item ${String(i).padStart(2, '0')}`, 500, i === 14 ? { estoque: 2 } : {});
   const t = await totem(d); const { p } = t; await p.click('.tocar'); for (let i = 1; i <= 14; i++) await p.click(`.cartao:has-text("Item ${String(i).padStart(2, '0')}")`); await p.click('.ver');
+  // Com a folha ainda subindo, o navegador do teste rola a lista por conta própria para achar o botão.
+  await p.locator('#folha').evaluate((e) => Promise.all(e.getAnimations().map((x) => x.finished)).then(() => 0));
   const ul = p.locator('#folha .tira ul'); const rolagem = () => ul.evaluate((u) => u.scrollTop); await ul.evaluate((u) => { u.scrollTop = u.scrollHeight; }); const y = await rolagem(); assert.ok(y > 0, 'a lista é comprida');
   const mais = p.locator('#folha li:has-text("Item 14") [data-acao="mais-um"]'); await mais.click(); assert.equal(await rolagem(), y); await mais.click(); await p.locator('#recado:has-text("restam 2")').waitFor();
   // O que está fora da folha não recebe toque, então elementFromPoint não serve: olha a cor que aparece na tela.
-  await p.locator('#recado').evaluate((e) => { e.style.background = 'rgb(255, 0, 255)'; }); const q = (await p.locator('#recado').boundingBox())!; const foto = await p.screenshot({ clip: { x: q.x + q.width / 2, y: q.y + 5, width: 4, height: 4 }, animations: 'disabled' });
+  await p.locator('#recado').evaluate(async (e) => { e.style.background = 'rgb(255, 0, 255)'; await Promise.all(e.getAnimations().map((x) => x.finished)); }); const q = (await p.locator('#recado').boundingBox())!; const foto = await p.screenshot({ clip: { x: q.x + q.width / 2, y: q.y + 5, width: 4, height: 4 }, animations: 'disabled' });
   assert.deepEqual(await p.evaluate(async (b) => { const i = await createImageBitmap(new Blob([new Uint8Array(b)], { type: 'image/png' })); const x = new OffscreenCanvas(4, 4).getContext('2d')!; x.drawImage(i, 0, 0); return [...x.getImageData(1, 1, 1, 1).data]; }, [...foto]), [255, 0, 255, 255]); await p.locator('#folha [role=status]:has-text("restam 2")').waitFor({ state: 'attached' }); assert.deepEqual(t.erros, []); await t.ctx.close();
 });
 test('leitor lento, com pausa no meio do código e antes do Enter, coloca o produto na sacola', async () => {

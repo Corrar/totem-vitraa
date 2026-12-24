@@ -1,5 +1,6 @@
 // Loja de demonstração: `node scripts/demo.ts`. Usa a pasta de dados `dados-demo`.
 import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { criarApp } from '../src/app.ts';
 import { transacao } from '../src/banco.ts';
 import { lerConfig } from '../src/config.ts';
@@ -25,15 +26,17 @@ if (!app.lojas.db.prepare('SELECT 1 FROM lojas LIMIT 1').get()) {
   const itens: [string, string, string, number, string, unknown[]][] = [
     ['Lanches', 'X-Salada', 'Hambúrguer, queijo, alface, tomate e maionese da casa', 2290, '7890000000017', [ponto, extras]], ['Lanches', 'X-Bacon', 'Hambúrguer, queijo, bacon e cebola na chapa', 2690, '7890000000024', [ponto, extras]],
     ['Lanches', 'X-Tudo', 'Hambúrguer, queijo, bacon, ovo, presunto, milho e batata palha', 3250, '7890000000031', [ponto, extras]], ['Lanches', 'Misto quente', 'Presunto e queijo no pão de forma', 1290, '7890000000048', []],
-    ['Porções', 'Batata frita', 'Serve duas pessoas', 2800, '7890000000055', []], ['Porções', 'Mandioca frita', 'Com torresmo', 3100, '7890000000062', []],
-    ['Bebidas', 'Suco de laranja', 'Feito na hora, 400 ml', 1100, '7890000000079', []], ['Bebidas', 'Guaraná lata', '350 ml', 650, '7890000000086', []], ['Bebidas', 'Água com gás', '500 ml', 450, '7890000000093', []],
-    ['Doces', 'Pudim', 'Fatia', 1190, '7890000000109', []], ['Doces', 'Brigadeiro', '', 400, '7890000000116', []],
+    ['Porções', 'Batata frita', 'Serve duas pessoas', 2800, '7890000000055', []], ['Porções', 'Cebola empanada', 'Com molho da casa', 3100, '7890000000062', []], ['Porções', 'Frango crocante', 'Oito tiras com molho', 3400, '7890000000123', []],
+    ['Bebidas', 'Suco de laranja', 'Feito na hora, 400 ml', 1100, '7890000000079', []], ['Bebidas', 'Limonada', 'Com alecrim, 400 ml', 950, '7890000000086', []], ['Bebidas', 'Água com gás', '500 ml', 450, '7890000000093', []],
+    ['Doces', 'Milk-shake', 'Chocolate e biscoito, 500 ml', 1990, '7890000000109', []], ['Doces', 'Brownie', 'Com calda quente', 1290, '7890000000116', []],
   ];
   const cats = new Map<string, string>(); const ids = new Map<string, { id: string; preco: number }>();
   for (const [c, nome, descricao, preco, codigo, adicionais] of itens) {
     if (!cats.has(c)) cats.set(c, (await chamar('POST', '/api/painel/categorias', { nome: c })).id!);
-    ids.set(nome, { id: (await chamar('POST', '/api/painel/produtos', { nome, descricao, preco, codigo, adicionais, categoriaId: cats.get(c), destaque: nome === 'X-Tudo', estoque: nome === 'Pudim' ? 4 : null, etiquetas: nome === 'Mandioca frita' ? ['novo'] : nome === 'Suco de laranja' ? ['vegano'] : [] })).id!, preco });
+    ids.set(nome, { id: (await chamar('POST', '/api/painel/produtos', { nome, descricao, preco, codigo, adicionais, categoriaId: cats.get(c), destaque: nome === 'X-Tudo', estoque: nome === 'Brownie' ? 4 : null, etiquetas: nome === 'Cebola empanada' ? ['novo'] : nome === 'Suco de laranja' ? ['vegano'] : [] })).id!, preco });
   }
+  // Fotos do Unsplash, de uso livre: veja scripts/fotos/LEIA-ME.md. Sem foto, o totem desenha o produto.
+  for (const [nome, { id }] of ids) { const f = new URL(`fotos/${nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]+/g, '-').replace(/-+$/, '')}.jpg`, import.meta.url); if (existsSync(f)) await fetch(`${base}/api/painel/produtos/${id}/imagem`, { method: 'PUT', headers: { 'x-totem': '1', cookie, 'content-type': 'image/jpeg' }, body: readFileSync(f) }).then((r) => { if (!r.ok) throw new Error(`Foto de ${nome}: ${r.status}`); }); }
   await chamar('POST', '/api/painel/promocoes', { tipo: 'preco', nome: 'Suco da casa', percentual: 20, produtos: [ids.get('Suco de laranja')!.id] });
   await chamar('POST', '/api/painel/promocoes', { tipo: 'cupom', nome: 'Boas-vindas', codigo: 'PRACA10', percentual: 10 });
   historico();
@@ -44,11 +47,11 @@ function historico() {
   db.prepare('INSERT INTO aparelhos (id, loja_id, nome, letra, token, criado_em, revogado_em) VALUES (?,?,?,?,?,?,?)').run(ap, loja, 'Histórico', 'Z', randomUUID(), agora, agora);
   const ps = db.prepare('SELECT id, nome, preco FROM produtos').all() as { id: string; nome: string; preco: number }[]; const de = (n: string) => ps.find((p) => p.nome === n)!;
   let semente = 7; const sorte = () => (semente = (semente * 16807) % 2147483647) / 2147483647;
-  const lanches = ['X-Salada', 'X-Bacon', 'X-Tudo', 'Misto quente'], bebidas = ['Guaraná lata', 'Suco de laranja', 'Água com gás'];
+  const lanches = ['X-Salada', 'X-Bacon', 'X-Tudo', 'Misto quente'], bebidas = ['Limonada', 'Suco de laranja', 'Água com gás'];
   transacao(db, () => {
     for (let d = 59; d >= 0; d--) for (let n = Math.round(6 + sorte() * 8 + (d % 7 < 2 ? 7 : 0) + (60 - d) / 10); n > 0; n--) {
       const h = sorte() < 0.55 ? 11.5 + sorte() * 2.5 : 18 + sorte() * 3.5; const meia = new Date(agora - d * 86_400_000); meia.setUTCHours(3, 0, 0, 0); const quando = Math.trunc(meia.getTime() + h * 3_600_000); if (quando > agora) continue;
-      const l = lanches[Math.floor(sorte() * lanches.length)]; const nomes = [l, ...(sorte() < 0.75 ? [bebidas[Math.floor(sorte() ** 1.6 * 3)]] : []), ...(sorte() < (l === 'X-Bacon' ? 0.6 : 0.2) ? ['Batata frita'] : []), ...(sorte() < 0.18 ? ['Brigadeiro'] : [])];
+      const l = lanches[Math.floor(sorte() * lanches.length)]; const nomes = [l, ...(sorte() < 0.75 ? [bebidas[Math.floor(sorte() ** 1.6 * 3)]] : []), ...(sorte() < (l === 'X-Bacon' ? 0.6 : 0.2) ? ['Batata frita'] : []), ...(sorte() < 0.18 ? ['Brownie'] : [])];
       const itens = nomes.map(de).map((p) => ({ produtoId: p.id, nome: p.nome, quantidade: 1, precoUnitario: p.preco, total: p.preco, opcoes: [] }));
       db.prepare(`INSERT INTO pedidos (id, loja_id, aparelho_id, letra, numero, dia, itens, total, pagamento, estado, criado_em, pago_em, pronto_em, envio) VALUES (?,?,?,'Z',?,?,?,?,?,'concluido',?,?,?,'dispensado')`).run(randomUUID(), loja, ap, n, app.pedidos.diaDe(quando), JSON.stringify(itens), itens.reduce((s, i) => s + i.total, 0), sorte() < 0.6 ? 'pix' : 'caixa', quando, quando, quando + 600_000 + Math.trunc(sorte() * 300_000));
       contar(db, loja, app.pedidos.diaDe(quando), { comecou: 1, colocou: 1, foi_pagar: 1, terminou: 1, ...(sorte() < 0.3 ? { sugestao_vista: 1, sugestao_aceita: 1 } : { sugestao_vista: 1 }) }, sorte() < 0.05 ? ['pizza'] : []);

@@ -108,6 +108,19 @@ Se o formato do PDV for outro, escreva o modelo na tela: `"{{pedido.senha}}"` vi
 **3. PDV fechado, sem API.** O cupom do totem sai com o código de barras de cada produto. O caixa lê como se
 passasse a mercadoria. Sem impressora no totem, o painel mostra os mesmos códigos na tela ("Códigos na tela").
 
+## Fácil para qualquer pessoa
+
+- **O cardápio abre com as categorias em fotos grandes**, a oferta da vez e os mais pedidos. No totem em pé e em tela
+  deitada, a sacola fica sempre à vista, na lateral.
+- **Guia de passos** no alto de toda tela (Escolher, Conferir, Pagar, Retirar) e uma frase dizendo o que fazer agora.
+- **Desenhos próprios** para seções e produtos sem foto: hambúrguer, bebida, camisa, ração… escolhidos pelo nome.
+- Botão **Acessibilidade** sempre à vista: letra maior, contraste, tela baixa (para quem usa cadeira de rodas),
+  leitura em voz alta e idioma. Tudo volta ao normal para a próxima pessoa.
+- **Cancelar pergunta antes** quando há itens na sacola, e o aviso de tempo parado mostra quanto falta.
+- Os testes conferem cada tela com as regras automáticas do axe (WCAG 2.1 A e AA) no normal, no contraste e na
+  letra maior, e o tamanho e a posição dos botões em nove combinações de aparelho. Isso não substitui testar com
+  pessoas.
+
 ## O que ele faz sozinho
 
 - **Sugere** o que costuma sair junto, aprendido com as vendas da própria loja (a partir de 3 vezes juntos).

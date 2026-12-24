@@ -4,7 +4,8 @@ class Marcado { constructor(t) { this.t = t; } toString() { return this.t; } }
 export const bruto = (t) => new Marcado(t);
 const parte = (v) => (v === null || v === undefined || v === false ? '' : v instanceof Marcado ? v.t : Array.isArray(v) ? v.map(parte).join('') : esc(v));
 /** Todo valor sai escapado; só outro `html` ou `bruto` entra como marcação. */
-export const html = (p, ...v) => new Marcado(p.reduce((s, x, i) => s + parte(v[i - 1]) + x));
+// Em aria-pressed e parecidos, "não" se escreve: vazio deixaria o leitor de tela sem saber que o botão liga e desliga.
+export const html = (p, ...v) => new Marcado(p.reduce((s, x, i) => s + (v[i - 1] === false && /aria-[a-z]+="$/.test(s) ? 'false' : parte(v[i - 1])) + x));
 export const $ = (s, em = document) => em.querySelector(s);
 export const pintar = (el, m) => { el.innerHTML = parte(m); return el; };
 
@@ -49,15 +50,20 @@ function comLuz(cor, l, vivo = 1) {
   const a = s * Math.min(l, 1 - l); const canal = (n) => { const k = (n + h * 2) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); };
   return `#${canal(0)}${canal(8)}${canal(4)}`;
 }
-/** Da cor da loja saem as outras quatro, cada uma já com contraste de leitura garantido onde é usada. */
+/** Da cor da loja saem as outras, cada uma já com contraste de leitura garantido onde é usada. */
 export function paleta(cor) {
   const claridade = (() => { const c = [1, 3, 5].map((i) => parseInt(cor.slice(i, i + 2), 16) / 255); return (Math.max(...c) + Math.min(...c)) / 2; })();
   let texto = cor, l = claridade; while (Math.min(contraste(texto, PAPEL), contraste(texto, comLuz(cor, 0.93))) < 4.5 && l > 0) { l = Math.max(0, l - 0.01); texto = comLuz(cor, l); }
+  // Título grande e contorno no papel: 3:1 basta, e fica a cor da loja, quase sem mudar.
+  let forte = cor; l = claridade; while (contraste(forte, PAPEL) < 3.05 && l > 0) { l = Math.max(0, l - 0.005); forte = comLuz(cor, l); }
   let brilho = cor; l = Math.max(claridade, 0.55); while (contraste(brilho, NOITE) < 6.8 && l < 1) { brilho = comLuz(cor, l, 0.95); l += 0.01; }
   // Branco enquanto der para ler em letra grande (3:1), que é onde a cor da loja vira fundo.
-  return { cor, sobre: contraste('#ffffff', cor) >= 3 ? '#ffffff' : NOITE, texto, brilho, suave: comLuz(cor, 0.93) };
+  const sobre = (c) => (contraste('#ffffff', c) >= 3 ? '#ffffff' : NOITE);
+  // Loja branca some no papel e loja preta some no escuro: ali o botão usa o tom que aparece.
+  const dia = contraste(cor, PAPEL) < 1.3 ? forte : cor, noite = contraste(cor, NOITE) < 3 ? brilho : cor;
+  return { cor: dia, sobre: sobre(dia), noite, sobreNoite: sobre(noite), texto, forte, brilho, suave: comLuz(cor, 0.93) };
 }
 export function aplicarCor(cor) {
   const p = paleta(cor); const e = document.documentElement.style;
-  e.setProperty('--cor', p.cor); e.setProperty('--sobre-cor', p.sobre); e.setProperty('--cor-texto', p.texto); e.setProperty('--brilho', p.brilho); e.setProperty('--suave', p.suave);
+  e.setProperty('--cor', p.cor); e.setProperty('--sobre-cor', p.sobre); e.setProperty('--cor-noite', p.noite); e.setProperty('--sobre-noite', p.sobreNoite); e.setProperty('--cor-texto', p.texto); e.setProperty('--forte', p.forte); e.setProperty('--brilho', p.brilho); e.setProperty('--suave', p.suave);
 }

@@ -8,8 +8,10 @@ test('qualquer cor de loja gera textos que dão para ler', () => {
     const p = paleta(cor);
     for (const c of Object.values(p)) assert.match(c as string, /^#[0-9a-f]{6}$/, `${cor}: ${c}`);
     assert.ok(contraste(p.sobre, p.cor) >= 3, `letra grande sobre a cor ${cor}`);
+    assert.ok(contraste(p.cor, '#ffffff') >= 1.3 && contraste(p.noite, '#0a0a0a') >= 3, `botão ${cor} aparece no claro e no escuro`); assert.ok(contraste(p.sobreNoite, p.noite) >= 3);
     assert.ok(contraste(p.texto, '#ffffff') >= 4.5, `texto na cor ${cor} sobre o papel`);
     assert.ok(contraste(p.texto, p.suave) >= 4.5, `texto na cor ${cor} sobre o tom claro`);
+    assert.ok(contraste(p.forte, '#ffffff') >= 3, `título na cor ${cor} sobre o papel`);
     assert.ok(contraste(p.brilho, '#0a0a0a') >= 6.8, `brilho de ${cor} no escuro`);
   }
   assert.equal(paleta('#16a34a').sobre, '#ffffff'); assert.equal(paleta('#ff6a00').sobre, '#0a0a0a', 'no laranja, a letra é preta');
