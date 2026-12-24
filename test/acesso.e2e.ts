@@ -30,7 +30,8 @@ async function axe(p: Page, onde: string, falhas: string[]) {
 /** Tudo o que se toca, fora do que rola, está inteiro na tela, com pelo menos 44 px e sem nada na frente. */
 async function alcancavel(p: Page, onde: string, falhas: string[]) {
   // Com a máquina carregada, a folha ainda pode estar abrindo depois do tempo: mede só quando ela assentar.
-  await p.waitForTimeout(450); await assentar(p);
+  // E no ritmo de gente: antes de 600 ms, tocar no mesmo lugar conta como toque duplo, e o totem segura.
+  await p.waitForTimeout(650); await assentar(p);
   const ruins = await p.evaluate(() => { const raiz = document.querySelector('dialog[open]') ?? document; const ruins: string[] = [];
     for (const b of raiz.querySelectorAll<HTMLElement>('button')) {
       if (b.closest('[inert]')) continue; // é o que está saindo de cena
