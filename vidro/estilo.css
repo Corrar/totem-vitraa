@@ -1,0 +1,12 @@
+@import 'tailwindcss/theme';
+@import 'tailwindcss/utilities' source(none);
+@source './ilhas.tsx';
+@source './liquid-glass';
+/* O totem é sempre claro: nada muda com o tema do aparelho. */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/* As medidas do kit são de celular. Aqui elas acompanham a letra do totem, que cresce com a tela e com "Letra maior". */
+.ilha { --spacing: .31em; --text-xs: .8em; --text-sm: 1em; }
+.ilha button { border: 0; background: none; padding-block: 0; font-family: inherit; }
+.ilha-html { display: contents; }
+.ilha-marca { background: var(--cor-noite); }

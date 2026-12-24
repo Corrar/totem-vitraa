@@ -100,7 +100,7 @@ s { color: var(--meia); text-decoration: line-through .12em #dc2626; }
 .azulejos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8em; }
 .azulejo { position: relative; min-height: clamp(116px, 21vmin, max(300px, 23.26vmin)); display: grid; align-items: end; text-align: left; padding: 0; border: 0; border-radius: var(--raio-g); overflow: hidden; background: var(--suave); color: var(--tinta); box-shadow: var(--sombra); transition: transform .1s; } .azulejo:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .azulejo > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .azulejo > .sem-foto { position: absolute; inset: 0 0 0 auto; width: 52%; height: 100%; aspect-ratio: auto; background: none; border: 0; } .azulejo .figura { width: 100%; height: 80%; }
-body:not(.contraste) :is(.extras .acesso:not([data-ligado=true]), .extras .linguas button:not([aria-pressed=true])) { border-color: transparent; background: linear-gradient(160deg, rgba(255, 255, 255, .14), transparent 45%), rgba(10, 10, 10, .66); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), inset 0 0 0 1px rgba(255, 255, 255, .2); }
+body:not(.contraste) :is(.extras .acesso:not([data-ligado=true]), .extras .linguas:not(.acesa) button:not([aria-pressed=true])) { border-color: transparent; background: linear-gradient(160deg, rgba(255, 255, 255, .14), transparent 45%), rgba(10, 10, 10, .66); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), inset 0 0 0 1px rgba(255, 255, 255, .2); }
 .azulejo-nome { position: relative; padding: .55em .7em .5em; max-width: 100%; font: 800 1.65em/1 Letreiro, sans-serif; letter-spacing: -.035em; overflow-wrap: anywhere; } .azulejo:not(.com-foto) .azulejo-nome { align-self: center; max-width: 62%; font-size: 1.4em; }
 .azulejo.com-foto { background: #0a0a0a; color: #fff; } .azulejo.com-foto .azulejo-nome { z-index: 1; width: 100%; padding-top: 1.7em; background: linear-gradient(0deg, rgba(10, 10, 10, .92) 30%, rgba(10, 10, 10, .74) 62%, transparent); }
 .faixa-oferta:has(> img)::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #0a0a0a 36%, rgba(10, 10, 10, .72) 50%, rgba(10, 10, 10, 0) 78%); }
@@ -273,3 +273,15 @@ dialog[open] { animation: subir .28s var(--vem); } dialog[open]::backdrop { anim
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; } .conta-15 i { animation: none !important; } }
 /* Cores do sistema (alto contraste do Windows): o que era só cor ganha contorno. */
 @media (forced-colors: active) { .principal, .toque, .cartao, .tecla, .grande, .chave { border: 2px solid ButtonText; } [aria-pressed=true], [aria-current=true], .passos .agora i { outline: 4px solid Highlight; } .qr { forced-color-adjust: none; background: #fff; color: #000; } }
+
+/* ── Peças de vidro líquido (/vidro), quando o aparelho aguenta ── */
+.linguas.acesa { display: block; } .linguas.acesa .ilha { display: block; font-size: 1em; } .extras .linguas.acesa { min-width: min(100%, 24em); }
+/* A letra não muda de cor de um idioma para o outro: assim continua legível enquanto a lente passa. */
+.linguas.acesa { --letra: #fff; --marca: var(--cor-texto); } #folha .linguas.acesa { --letra: #0a0a0a; --marca: var(--brilho); }
+.linguas.acesa .ilha [role=radio], #folha .linguas.acesa .ilha [role=radio] { min-height: calc(var(--alvo) * .8); height: auto; font-size: .95em; padding-inline: .5em; color: var(--letra); border: 0; background: none; box-shadow: none; }
+#folha .linguas.acesa .ilha [role=radio] { min-height: var(--alvo); } .linguas.acesa .ilha .ilha-marca { background: var(--marca); }
+.chave > i.acesa { width: auto; height: 2em; } #folha:has(.acesa) .folha-corpo { overflow-x: hidden; }
+.chave > i.acesa { background: none !important; } .chave > i.acesa::after { display: none; } .ilha-chave { display: block; }
+.vivo .ilha-total { display: inline-block; line-height: 1; vertical-align: baseline; }
+.etiqueta.acesa { background: none; box-shadow: none; border: 0; padding: 0; -webkit-backdrop-filter: none; backdrop-filter: none; } .etiqueta.acesa::before, .etiqueta.acesa::after { content: none; }
+.ilha-placa { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: .2em .7em; padding: .7em 1.2em .75em; border-radius: var(--raio-g); color: #0a0a0a; }

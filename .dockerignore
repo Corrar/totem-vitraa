@@ -5,5 +5,7 @@ dados*
 docs
 test
 scripts
+vidro
+vitrine
 *.log
 .env

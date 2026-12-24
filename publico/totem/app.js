@@ -2,6 +2,7 @@ import { $, api, aplicarCor, bruto, ErroApi, html, pintar, preco, realce, reais 
 import { imprimir } from '/comum/cupom.js';
 import { calar, dizer, quandoTiverVoz, soletrar, temVoz } from '/comum/voz.js';
 import { escorregar, nascer, virarChave } from '/comum/vidro.js';
+import { acender, focoNaIlha, ligarVidro, virarTela } from '/totem/ilhas.js';
 import { contar, mandar, naoAchou } from '/totem/contagem.js';
 import { dentro, procurar, sugerir } from '/totem/esperteza.js';
 import { erroDito, falar, idioma, IDIOMAS, t } from '/totem/idiomas.js';
@@ -18,6 +19,8 @@ let escolha = null; // produto aberto: { produto, opcoes:Set, quantidade, indice
 const produto = (id) => est.produtos.find((p) => p.id === id);
 const precoItem = (i) => { const p = produto(i.produtoId); return p.preco + p.adicionais.flatMap((g) => g.opcoes).filter((o) => i.opcoes.includes(o.id)).reduce((s, o) => s + o.preco, 0); };
 const aPagar = () => total() - (v.cupom?.desconto ?? 0);
+/** O total que gira quando muda, onde houver vidro. Quem ouve a tela continua ouvindo o preço inteiro. */
+const totalVivo = (onde) => html`<span class="vivo" data-ilha="total" data-chave="${onde}" data-valor="${total()}">${preco(total())}</span>`;
 const total = () => v.itens.reduce((s, i) => s + precoItem(i) * i.quantidade, 0);
 const deLinha = (n) => v.itens.find((i) => i.n === Number(n)); let serie = 0;
 const quantos = () => v.itens.reduce((s, i) => s + i.quantidade, 0);
@@ -50,6 +53,7 @@ const endereco = (e) => (e?.dataset?.acao ? `[data-acao="${e.dataset.acao}"]${e.
 const aVista = (x) => !x.disabled && (x.checkVisibility ? x.checkVisibility() : x.offsetParent !== null);
 /** Trocar o HTML apaga o foco. Quem usa teclado ou acionador continua no mesmo botão ou, se ele saiu, no título. */
 function comFoco(f) {
+  focoNaIlha();
   const e = document.activeElement, onde = folha.contains(e) ? folha : document, alvo = endereco(e); f();
   if (alvo && !e.isConnected) ([...onde.querySelectorAll(alvo)].find(aVista) ?? [...onde.querySelectorAll('h1[tabindex], h2[tabindex]')].find(aVista))?.focus({ preventScroll: true });
 }
@@ -73,12 +77,12 @@ function desenhar() {
 /** Atualizou por conta própria: quem está escolhendo não pode voltar para o topo da lista. */
 function refazer() { const y = $('#vitrine')?.scrollTop ?? 0, l = $('.tira ul')?.scrollTop ?? 0; desenhar(); if ($('#vitrine')) $('#vitrine').scrollTop = y; const u = $('.tira ul'); if (u) u.scrollTop = l; }
 const marca = () => (est.loja.logo ? html`<img class="logo" src="${est.loja.logo}" alt="${est.loja.nome}">` : html`<strong class="marca" data-letra="${est.loja.nome.trim().slice(0, 1).toUpperCase()}"><span>${est.loja.nome}</span></strong>`);
-const linguas = () => html`<div class="linguas" role="group" aria-label="${t('Idioma')}">${IDIOMAS.map(([id, nome, lingua]) => html`<button type="button" data-acao="idioma" data-v="${id}" lang="${lingua}" aria-pressed="${id === idioma}">${nome}</button>`)}</div>`;
+const linguas = () => html`<div class="linguas" data-ilha="abas" role="group" aria-label="${t('Idioma')}">${IDIOMAS.map(([id, nome, lingua]) => html`<button type="button" data-acao="idioma" data-v="${id}" lang="${lingua}" aria-pressed="${id === idioma}">${nome}</button>`)}</div>`;
 // ── Do jeito de cada um: uma porta só, com as opções grandes e explicadas ──
 const LIGA = ['letrona', 'contraste', 'alcance']; const ligado = (c) => document.body.classList.contains(c);
 const algumaAjuda = () => ouvindo || LIGA.some(ligado);
 const botaoAcesso = () => html`<button type="button" class="acesso" data-acao="acesso" aria-haspopup="dialog" data-ligado="${algumaAjuda()}">${icone('acesso')}<span>${t('Acessibilidade')}</span></button>`;
-const chave = (acao, sim, nome, nota) => html`<button type="button" class="chave" data-acao="${acao}" aria-pressed="${sim}">${icone(acao)}<span><b>${nome}</b><small>${nota}</small></span><i aria-hidden="true"></i></button>`;
+const chave = (acao, sim, nome, nota) => html`<button type="button" class="chave" data-acao="${acao}" aria-pressed="${sim}">${icone(acao)}<span><b>${nome}</b><small>${nota}</small></span><i aria-hidden="true" data-ilha="chave" data-chave="${acao}"></i></button>`;
 const folhaAcesso = () => html`${dito()}<div class="folha-corpo"><h2 id="folha-t" tabindex="-1" autofocus>${realce(t('Como fica melhor para você?'))}</h2><div class="chaves">
   ${chave('letra', ligado('letrona'), t('Letra maior'), t('Aumenta os textos da tela'))}${chave('contraste', ligado('contraste'), t('Contraste'), t('Fundo preto com letras claras'))}${chave('alcance', ligado('alcance'), t('Tela baixa'), t('Traz os botões para baixo, perto de quem está sentado'))}${temVoz() ? chave('ouvir', ouvindo, t('Ouvir'), t('O totem lê a tela em voz alta')) : ''}</div>${linguas()}</div>
   <div class="acoes"><button type="button" class="principal" data-acao="fechar-folha">${icone('certo')}${t('Pronto')}</button></div>`;
@@ -111,8 +115,8 @@ const chamarizes = () => { const peso = (p) => (p.promocao ? 0 : p.destaque ? 1 
 const tamanhoDaFrase = (f) => Math.max(4, Math.floor(10 * Math.min(1, Math.sqrt(20 / f.length), 10 / Math.max(...f.split(/\s+/).map((x) => x.length)))));
 let vezDo = 0;
 const heroi = () => { const ps = chamarizes(); if (!ps.length) return html`<span class="disco">${figura(est.loja.modo === 'varejo' ? 'sacola' : 'burger')}</span>`; const p = ps[vezDo % ps.length];
-  return html`<span class="disco ${p.imagem ? 'com-foto' : ''}">${p.imagem ? html`<img src="${p.imagem}" alt="" data-desenho="${desenhoDe(p)}">` : figura(desenhoDe(p))}</span><span class="etiqueta vidro"><em>${p.nome}</em>${p.precoCheio ? html`<s>${reais(p.precoCheio)}</s>` : ''}${preco(p.preco)}</span>${ps.length > 1 ? html`<span class="pontos">${ps.map((_, i) => html`<i class="${i === vezDo % ps.length ? 'este' : ''}"></i>`)}</span>` : ''}`; };
-setInterval(() => { if (tela !== 'inicio' || !est?.loja.aberto || matchMedia('(prefers-reduced-motion: reduce)').matches) return; vezDo++; const h = $('#heroi'); if (h) pintar(h, heroi()); }, 6000);
+  return html`<span class="disco ${p.imagem ? 'com-foto' : ''}">${p.imagem ? html`<img src="${p.imagem}" alt="" data-desenho="${desenhoDe(p)}">` : figura(desenhoDe(p))}</span><span class="etiqueta vidro" data-ilha="placa"><em>${p.nome}</em>${p.precoCheio ? html`<s>${reais(p.precoCheio)}</s>` : ''}${preco(p.preco)}</span>${ps.length > 1 ? html`<span class="pontos">${ps.map((_, i) => html`<i class="${i === vezDo % ps.length ? 'este' : ''}"></i>`)}</span>` : ''}`; };
+setInterval(() => { if (tela !== 'inicio' || !est?.loja.aberto || matchMedia('(prefers-reduced-motion: reduce)').matches) return; vezDo++; const h = $('#heroi'); if (h) { pintar(h, heroi()); acender(); } }, 6000);
 
 const TELAS = {
   carregando: () => html`<section class="tela espere"><div class="miolo"><h1>${realce(t('Só um instante…'))}</h1>${v.erro ? html`<p class="texto">${v.erro}</p>` : ''}<div class="espera" aria-hidden="true"></div></div></section>`,
@@ -193,8 +197,8 @@ function achados() {
   return ps.length ? html`<ul class="grade">${ps.map(cartao)}</ul>` : html`<p class="vazio">${t('Não achei “{x}”.', { x: v.busca.trim() })}</p>`;
 }
 const linha = (i) => { const n = i.n, p = produto(i.produtoId); return html`<li><span class="linha-foto">${retrato(p)}</span><div class="linha-nome"><b>${p.nome}</b></div><span class="linha-preco">${reais(precoItem(i) * i.quantidade)}</span><div class="passo">${est.loja.observacoes && est.loja.modo === 'comida' ? html`<button type="button" class="anotar" data-acao="obs" data-v="${n}">${icone('lapis')}${t('Observação')}</button>` : ''}<span class="conta-n"><button type="button" data-acao="menos" data-v="${n}" aria-label="${i.quantidade === 1 ? t('Tirar') : t('Menos um')}: ${p.nome}">${icone(i.quantidade === 1 ? 'lixo' : 'menos')}</button><span class="n" role="img" aria-label="${t('Quantidade')}: ${i.quantidade}">${i.quantidade}</span><button type="button" data-acao="mais-um" data-v="${n}" aria-label="${t('Mais um')}: ${p.nome}">${icone('mais')}</button></span></div>${nomesOpcoes(i).length || i.obs ? html`<p class="linha-extras">${nomesOpcoes(i).join(', ')}${i.obs ? html`<span class="obs">“${i.obs}”</span>` : ''}</p>` : ''}</li>`; };
-const sacola = (naFolha) => html`<div class="tira"><h2 tabindex="-1" ${bruto(naFolha ? 'id="folha-t" autofocus' : '')}>${t('Seu pedido')}</h2>${v.itens.length ? html`<ul>${v.itens.map(linha)}</ul><p class="soma"><span>${t('Total')}</span>${preco(total())}</p>` : html`<div class="vazia">${figura('sacola')}<p>${t('Toque nos produtos para colocar aqui.')}</p></div>`}</div><button type="button" class="principal" data-acao="fechar-pedido" ${bruto(v.itens.length ? '' : 'disabled')}><span>${t('Pagar')}</span>${icone('seta')}</button>`;
-const rodape = () => (v.itens.length ? html`<button type="button" class="principal ver ${recente ? 'pula' : ''}" data-acao="ver-sacola"><span class="quantos">${icone('sacola')}<span>${quantos()} ${quantos() === 1 ? t('item') : t('itens')}</span></span><b>${t('Ver pedido')}</b>${preco(total())}</button>` : html`<p class="dica">${icone('dedo')}${t('Toque nos produtos para colocar na sacola')}</p>`);
+const sacola = (naFolha) => html`<div class="tira"><h2 tabindex="-1" ${bruto(naFolha ? 'id="folha-t" autofocus' : '')}>${t('Seu pedido')}</h2>${v.itens.length ? html`<ul>${v.itens.map(linha)}</ul><p class="soma"><span>${t('Total')}</span>${totalVivo(naFolha ? 'folha' : 'lado')}</p>` : html`<div class="vazia">${figura('sacola')}<p>${t('Toque nos produtos para colocar aqui.')}</p></div>`}</div><button type="button" class="principal" data-acao="fechar-pedido" ${bruto(v.itens.length ? '' : 'disabled')}><span>${t('Pagar')}</span>${icone('seta')}</button>`;
+const rodape = () => (v.itens.length ? html`<button type="button" class="principal ver ${recente ? 'pula' : ''}" data-acao="ver-sacola"><span class="quantos">${icone('sacola')}<span>${quantos()} ${quantos() === 1 ? t('item') : t('itens')}</span></span><b>${t('Ver pedido')}</b>${totalVivo('rodape')}</button>` : html`<p class="dica">${icone('dedo')}${t('Toque nos produtos para colocar na sacola')}</p>`);
 const mudouSacola = () => comFoco(repintarSacola);
 function repintarSacola() {
   // O desconto foi calculado sobre outra sacola.
@@ -207,9 +211,10 @@ function repintarSacola() {
   } else if (tela === 'busca') { const a = $('#achados'), y = a.scrollTop; pintar(a, achados()).scrollTop = y; } else if (tela === 'sugestoes') desenhar();
   recente = null;
   if (folha.open && folha.dataset.tipo === 'sacola') { if (v.itens.length) pintarFolhaSacola(); else folha.close(); }
+  acender();
 }
 /** Tocar em + no fim de uma sacola comprida não pode jogar a lista de volta para o começo. */
-function pintarFolhaSacola() { const y = folha.scrollTop, l = $('.tira ul', folha)?.scrollTop ?? 0; pintar(folha, folhaSacola()); folha.scrollTop = y; const u = $('.tira ul', folha); if (u) u.scrollTop = l; if (!recado.hidden) ditar(); }
+function pintarFolhaSacola() { const y = folha.scrollTop, l = $('.tira ul', folha)?.scrollTop ?? 0; pintar(folha, folhaSacola()); folha.scrollTop = y; const u = $('.tira ul', folha); if (u) u.scrollTop = l; if (!recado.hidden) ditar(); acender(); }
 const folhaSacola = () => html`${dito()}${passos(1)}${sacola(true)}<button type="button" class="segundo" data-acao="fechar-folha">${icone('mais')}${t('Pedir mais')}</button>`;
 const centrarCategoria = () => $('.categorias [aria-current=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
 
@@ -293,7 +298,7 @@ function semInternet(corpo) {
 }
 function chegou(p) {
   const antes = v.pedido?.estado; v.pedido = p;
-  if (p.estado === 'confirmado' || p.estado === 'concluido') { contar('terminou'); ir('fim'); if (est.aparelho.imprime) setTimeout(() => imprimir(p, est.loja), 300); return; }
+  if (p.estado === 'confirmado' || p.estado === 'concluido') { if (v.terminou) return; v.terminou = true; const desta = v; contar('terminou'); virarTela(() => { if (v === desta) ir('fim'); }, est.loja.cor); if (est.aparelho.imprime) setTimeout(() => imprimir(p, est.loja), 300); return; }
   if (p.estado === 'cancelado') { v.id = null; v.pedido = null; v.fimPix = v.incerto = undefined; ir('pagamento'); void carregar(true); if (antes) avisar(v.desistiu ? t('Pix cancelado. Escolha outra forma ou tente de novo.') : t('O tempo do Pix acabou. Tente de novo ou pague no caixa.'), 7000); v.desistiu = false; return; }
   if (p.estado === 'cancelando' || !p.pix) { if (tela !== 'enviando') ir('enviando'); v.incerto ??= Date.now() + 25_000; return; }
   // O relógio do aparelho pode estar errado: conta a partir do que o servidor diz que falta.
@@ -518,9 +523,9 @@ const ACOES = {
 const dizerQuantos = (n) => { if (ouvindo) dizer(`${t('Quantidade')}: ${n}`, lingua()); };
 function ligar(classe, acao) { if (document.body.classList.toggle(classe)) contar('ajuda_usada'); mostrarAjudas(`[data-acao=${acao}]`); virarChave($(`[data-acao=${acao}] > i`, folha), ligado(classe)); }
 /** A marca do idioma e da seção escolhida escorrega até o lugar novo. */
-const vidros = () => { escorregar($('.linguas', palco), '[aria-pressed=true]', 'inicio'); escorregar($('.linguas', folha), '[aria-pressed=true]', 'folha'); escorregar($('.categorias', palco), '[aria-current=true]', 'secoes'); };
+const vidros = () => { escorregar($('.linguas', palco), '[aria-pressed=true]', 'inicio'); escorregar($('.linguas', folha), '[aria-pressed=true]', 'folha'); escorregar($('.categorias', palco), '[aria-current=true]', 'secoes'); acender(); };
 /** A folha de acessibilidade continua aberta, já do jeito novo, com o foco onde estava. */
-function mostrarAjudas(foco) { for (const b of document.querySelectorAll('.acesso')) b.dataset.ligado = algumaAjuda(); if (folha.open && folha.dataset.tipo === 'acesso') { const y = $('.folha-corpo', folha).scrollTop; pintar(folha, folhaAcesso()); $('.folha-corpo', folha).scrollTop = y; } $(foco, folha.open ? folha : palco)?.focus({ preventScroll: true }); temMais(); vidros(); }
+function mostrarAjudas(foco) { focoNaIlha(); for (const b of document.querySelectorAll('.acesso')) b.dataset.ligado = algumaAjuda(); if (folha.open && folha.dataset.tipo === 'acesso') { const y = $('.folha-corpo', folha).scrollTop; pintar(folha, folhaAcesso()); $('.folha-corpo', folha).scrollTop = y; } $(foco, folha.open ? folha : palco)?.focus({ preventScroll: true }); temMais(); vidros(); }
 quandoTiverVoz(() => { if (est) { pintar(topo, ['carregando', 'vincular', 'inicio'].includes(tela) ? '' : barraTopo()); if (tela === 'inicio') desenhar(); } });
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-acao]'); if (!b || b.disabled) return;
@@ -545,4 +550,5 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { vo
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/totem/sw.js').catch((e) => console.warn('Sem modo sem internet:', e.message));
 if (!temGuarda) console.warn('Sem HTTPS, o totem não funciona sem internet.');
 if (navigator.storage?.persist) void navigator.storage.persist();
+ligarVidro((x) => { mexeu(); ACOES.idioma(x); });
 void ErroApi; void carregar();

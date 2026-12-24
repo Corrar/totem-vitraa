@@ -17,9 +17,10 @@ import { type Aparelho, Pedidos } from './pedidos.ts';
 import * as promocoes from './promocoes.ts';
 import { cifrarSenha, Cofre, conferirSenha, iguais, resumo, token } from './segredos.ts';
 import { CONFIG_PADRAO } from './tipos.ts';
+import { ESTILOS_DO_VIDRO } from './vidro.ts';
 
-const TIPOS: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
-const CSP = "default-src 'self'; img-src 'self' https: http: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const TIPOS: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
+const CSP = `default-src 'self'; style-src 'self' ${ESTILOS_DO_VIDRO.join(' ')}; img-src 'self' https: http: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
 const HORA = 3_600_000; const SESSAO_S = 30 * 86_400; const APARELHO_S = 400 * 86_400;
 
 function carregarPublico(pasta: string) {

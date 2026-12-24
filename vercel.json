@@ -18,7 +18,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+          "value": "default-src 'self'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; style-src 'self' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=' 'sha256-iAGIZ2xU8tbmsTX6aVyErAahXRuh1mb0u3OJRgcG6XY=' 'sha256-euAKswbOUeh99ZOTZfIYqZs9zY4twWC1GVKFnp69HQQ=' 'sha256-jL8rxGOsTBlMShYDQ8ZXN0vWqi/TSz7RJuo+yTUOwdU='"
         },
         {
           "key": "X-Robots-Tag",

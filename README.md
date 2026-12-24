@@ -117,6 +117,9 @@ passasse a mercadoria. Sem impressora no totem, o painel mostra os mesmos códig
 - **Peças de vidro próprias**, sem biblioteca (`publico/comum/vidro.js`): lista que nasce do botão, com busca e teclado;
   marca que escorrega entre abas; chave que estica; folha que sai de onde se tocou. Com "menos movimento" no aparelho,
   nada se mexe; no contraste, o vidro vira cor cheia.
+- **Vidro líquido** nos idiomas, nas chaves de acessibilidade, no preço em destaque, no total que gira e na virada para a
+  senha, com as peças do [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) (MIT). Só acende em aparelho que
+  aguenta; nos outros ficam os botões comuns. Detalhes em [`vidro/LEIA-ME.md`](vidro/LEIA-ME.md).
 - **Guia de passos** no alto de toda tela (Escolher, Conferir, Pagar, Retirar) e uma frase dizendo o que fazer agora.
 - **Desenhos próprios** para seções e produtos sem foto: hambúrguer, bebida, camisa, ração… escolhidos pelo nome.
 - Botão **Acessibilidade** sempre à vista: letra maior, contraste, tela baixa (para quem usa cadeira de rodas),
