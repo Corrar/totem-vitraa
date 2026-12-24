@@ -112,8 +112,11 @@ passasse a mercadoria. Sem impressora no totem, o painel mostra os mesmos códig
 
 ## Fácil para qualquer pessoa
 
-- **O cardápio abre com as categorias em fotos grandes**, a oferta da vez e os mais pedidos. No totem em pé e em tela
+- **As categorias ficam numa coluna de fotos**, ao lado dos produtos, em qualquer tela. No totem em pé, a oferta da vez
+  fica numa faixa em cima, e embaixo ficam a sacola com o subtotal e os botões "Cancelar" e "Confirmar pedido". Em tela
   deitada, a sacola fica sempre à vista, na lateral.
+- **Montar o lanche é um passo por vez**: etapas numeradas, uma pergunta em cada, dizendo quantas opções cabem e se é
+  obrigatória.
 - **Peças de vidro próprias**, sem biblioteca (`publico/comum/vidro.js`): lista que nasce do botão, com busca e teclado;
   marca que escorrega entre abas; chave que estica; folha que sai de onde se tocou. Com "menos movimento" no aparelho,
   nada se mexe; no contraste, o vidro vira cor cheia.

@@ -3,12 +3,12 @@ import { imprimir } from '/comum/cupom.js';
 import { calar, dizer, quandoTiverVoz, soletrar, temVoz } from '/comum/voz.js';
 import { escorregar, virarChave } from '/comum/vidro.js';
 import { acender, focoNaIlha, ligarVidro, virarTela } from '/totem/ilhas.js';
-import { abrirDe, avancarPasso, chegarDaBorda, deslizar, fecharPara, guardarSaida, mostrarDiferenca, pegarFoto, pousar, pulsar, trocarTela, trocarTexto, voar } from '/totem/movimento.js';
+import { abrirDe, avancarPasso, chamarAtencao, chegarDaBorda, deslizar, fecharPara, guardarSaida, mostrarDiferenca, pegarFoto, pousar, pulsar, trocarTela, trocarTexto, voar } from '/totem/movimento.js';
 import { girar } from '/totem/vez.js';
 import { contar, mandar, naoAchou } from '/totem/contagem.js';
 import { dentro, procurar, sugerir } from '/totem/esperteza.js';
 import { erroDito, falar, idioma, IDIOMAS, t } from '/totem/idiomas.js';
-import { figura, figuraDe, icone } from '/totem/desenhos.js';
+import { figura, figuraDaOpcao, figuraDe, icone, traco } from '/totem/desenhos.js';
 import { digitar, tecladoLetras, tecladoNumeros } from '/totem/teclado.js';
 import { esquecer, estadoGuardado, fila, guardarEstado, porNaFila, proximoNumero, temGuarda, tirarDaFila, usarNumero, uuid } from '/totem/guarda.js';
 
@@ -84,7 +84,7 @@ function desenhar() {
   temMais();
 }
 /** Atualizou por conta própria: quem está escolhendo não pode voltar para o topo da lista. */
-function refazer() { const y = $('#vitrine')?.scrollTop ?? 0, l = $('.tira ul')?.scrollTop ?? 0; desenhar(); if ($('#vitrine')) $('#vitrine').scrollTop = y; const u = $('.tira ul'); if (u) u.scrollTop = l; }
+function refazer() { const y = $('#vitrine')?.scrollTop ?? 0, l = $('.tira ul')?.scrollTop ?? 0, k = $('.categorias')?.scrollTop ?? 0; desenhar(); if ($('.categorias')) $('.categorias').scrollTop = k; if ($('#vitrine')) $('#vitrine').scrollTop = y; const u = $('.tira ul'); if (u) u.scrollTop = l; }
 const marca = () => (est.loja.logo ? html`<img class="logo" src="${est.loja.logo}" alt="${est.loja.nome}">` : html`<strong class="marca" data-letra="${est.loja.nome.trim().slice(0, 1).toUpperCase()}"><span>${est.loja.nome}</span></strong>`);
 const linguas = () => html`<div class="linguas" data-ilha="abas" role="group" aria-label="${t('Idioma')}">${IDIOMAS.map(([id, nome, lingua]) => html`<button type="button" data-acao="idioma" data-v="${id}" lang="${lingua}" aria-pressed="${id === idioma}">${nome}</button>`)}</div>`;
 // ── Do jeito de cada um: uma porta só, com as opções grandes e explicadas ──
@@ -98,22 +98,22 @@ const folhaAcesso = () => html`${dito()}<div class="folha-corpo"><h2 id="folha-t
 // ── Ler em voz alta ──
 let ouvindo = false; const lingua = () => IDIOMAS.find((i) => i[0] === idioma)[2];
 /** Senha se lê letra por letra; o resto, como está escrito. */
-const falado = (e) => { const c = e.cloneNode(true); for (const x of c.querySelectorAll('[aria-label]')) x.textContent = ` ${x.getAttribute('aria-label')} `; for (const x of c.querySelectorAll('.senha')) x.textContent = soletrar(x.textContent); for (const x of c.querySelectorAll('[aria-hidden=true], svg')) x.remove(); return c.textContent.replace(/\s+/g, ' ').trim(); };
+const falado = (e) => { const c = e.cloneNode(true); for (const x of c.querySelectorAll('small, b, .cartao-texto > *, legend > *')) x.before(' '); for (const x of c.querySelectorAll('[aria-label]')) x.textContent = ` ${x.getAttribute('aria-label')} `; for (const x of c.querySelectorAll('.senha')) x.textContent = soletrar(x.textContent); for (const x of c.querySelectorAll('[aria-hidden=true], svg')) x.remove(); return c.textContent.replace(/\s+/g, ' ').trim(); };
 let leuEm = 0;
-const lerPartes = (onde, quais) => { const partes = [...onde.querySelectorAll(quais)].map((e) => (e.matches('.senha') ? soletrar(e.textContent) : falado(e))).filter(Boolean); leuEm = Date.now(); dizer(partes.join('. '), lingua()); };
+const lerPartes = (onde, quais) => { const partes = [...onde.querySelectorAll(quais)].sort((a, b) => b.matches('h1, .guia') - a.matches('h1, .guia')).map((e) => (e.matches('.senha') ? soletrar(e.textContent) : falado(e))).filter(Boolean); leuEm = Date.now(); dizer(partes.join('. '), lingua()); };
 /** Com uma folha aberta, é ela que se lê: a pergunta, as escolhas, os itens, o total e os botões. */
-const ler = () => (folha.open ? lerPartes(folha, 'h2, .texto, legend, .opcoes button, .chave, .linha-nome, .linha-extras, .linha-preco, .conta-n .n, .soma, .principal, .segundo') : lerPartes(palco, 'h1, .chamada, .toque, .guia, .azulejo, .faixa-texto b, .valor, .senha, .rotulo, .texto, .grande, .como li'));
+const ler = () => (folha.open ? lerPartes(folha, 'h2, .texto, legend, .opcoes button, .chave, .linha-nome, .linha-extras, .linha-preco, .conta-n .n, .soma, .principal, .segundo') : lerPartes(palco, 'h1, .chamada, .toque, .guia, .na-casa .secao, .faixa-texto > b, .valor, .senha, .rotulo, .texto, .grande, .como li'));
 // ── Onde a pessoa está: quatro passos, sempre à vista ──
 const passo = () => ({ obs: 1, sugestoes: 1, nome: 1, pagamento: 2, cupom: 2, documento: 2, enviando: 2, pix: 2, duvida: 2, fim: v.pedido?.pago ? 3 : 2 }[tela] ?? 0);
 const passos = (n = passo()) => { const nomes = [t('Escolher'), t('Conferir'), t('Pagar'), est.loja.modo === 'varejo' ? t('Pronto') : t('Retirar')]; return html`<div class="passos" role="img" aria-label="${t('Passo {n} de {de}: {x}', { n: n + 1, de: 4, x: nomes[n] })}">${nomes.map((x, i) => html`<div class="${i < n ? 'feito' : i === n ? 'agora' : ''}"><i>${i < n ? icone('certo') : i + 1}</i><span>${x}</span></div>`)}</div>`; };
-const barraTopo = () => html`<header class="barra">${marca()}${conectado ? '' : html`<span class="sem-rede">${t('Sem internet')}</span>`}${passos()}<div class="ajudas">${botaoAcesso()}${['fim', 'pix', 'enviando', 'duvida'].includes(tela) ? '' : html`<button type="button" class="recomecar" data-acao="cancelar">${icone('fecha')}<span>${t('Cancelar')}</span></button>`}</div></header>`;
+const barraTopo = () => html`<header class="barra">${marca()}${conectado ? '' : html`<span class="sem-rede">${t('Sem internet')}</span>`}${passos()}<div class="ajudas">${botaoAcesso()}${['cardapio', 'fim', 'pix', 'enviando', 'duvida'].includes(tela) ? '' : html`<button type="button" class="recomecar" data-acao="cancelar">${icone('fecha')}<span>${t('Cancelar')}</span></button>`}</div></header>`;
 const folhaCancelar = () => html`${dito()}<div class="folha-corpo"><h2 id="folha-t" tabindex="-1" autofocus>${realce(t('Cancelar o pedido?'))}</h2><p class="texto">${t('A sacola fica vazia e o totem volta ao começo.')}</p></div><div class="acoes"><button type="button" class="segundo" data-acao="recomecar">${icone('lixo')}${t('Sim, cancelar')}</button><button type="button" class="principal" data-acao="fechar-folha">${t('Continuar pedindo')}</button></div>`;
 
 // ── Peças das telas: título com uma instrução, o miolo, e as ações sempre no mesmo lugar ──
 const titulo = (h, guia) => html`<header class="titulo"><h1>${realce(h)}</h1>${guia ? html`<p class="guia">${guia}</p>` : ''}</header>`;
 const voltar = (acao, texto = t('Voltar')) => html`<button type="button" class="segundo volta" data-acao="${acao}">${icone('volta')}${texto}</button>`;
 const seguinte = (acao, texto) => html`<button type="button" class="principal" data-acao="${acao}"><span>${texto}</span>${icone('seta')}</button>`;
-const grande = (acao, x, desenho, nome, nota) => html`<button type="button" class="grande" data-acao="${acao}" data-v="${x}">${figura(desenho)}<span class="grande-nome"><b>${nome}</b>${nota ? html`<small>${nota}</small>` : ''}</span><span class="ir" aria-hidden="true">${icone('vai')}</span></button>`;
+const grande = (acao, x, desenho, nome, nota) => html`<button type="button" class="grande" data-acao="${acao}" data-v="${x}">${traco(desenho)}<span class="grande-nome"><b>${nome}</b>${nota ? html`<small>${nota}</small>` : ''}</span></button>`;
 const como = (...ps) => html`<ol class="como">${ps.filter(Boolean).map((x, i) => html`<li><i aria-hidden="true">${i + 1}</i><span>${x}</span></li>`)}</ol>`;
 const demora = () => (est.loja.espera && conectado ? html`<p class="texto demora">${icone('relogio')}${t('Fica pronto em cerca de {n} min', { n: est.loja.espera })}</p>` : '');
 const vazioOu = (texto, exemplo) => texto || html`<span>${exemplo}</span>`;
@@ -139,9 +139,9 @@ const TELAS = {
       <span class="inicio-marca">${marca()}<span class="pilula">${t('Autoatendimento')}</span></span><span class="chamada" data-k="${tamanhoDaFrase(est.loja.chamada)}">${realce(est.loja.chamada)}</span>
       <span class="heroi" id="heroi" aria-hidden="true">${heroi()}</span>
       <span class="toque">${est.loja.aberto ? icone('dedo') : ''}<span>${est.loja.aberto ? est.loja.modo === 'varejo' ? t('Toque aqui ou passe o produto no leitor') : t('Toque para começar') : t('Fechado agora')}</span></span></button><div class="extras">${linguas()}${botaoAcesso()}</div></section>`,
-  consumo: () => html`<section class="tela">${titulo(t('É para comer aqui ou levar?'), t('Toque em uma das opções'))}<div class="miolo"><div class="duas">${grande('consumo', 'aqui', 'mesa', t('Comer aqui'))}${grande('consumo', 'levar', 'sacola', t('Para levar'))}</div></div></section>`,
-  cardapio: () => html`<section class="cardapio ${naCasa() ? 'na-casa' : ''}">${naCasa() ? '' : html`<nav class="categorias" aria-label="${t('Categorias')}"><button type="button" class="buscar" data-acao="buscar">${icone('busca')}<span>${t('Buscar')}</span></button>${categorias().map((c) => html`<button type="button" data-acao="categoria" data-v="${c.id}" aria-current="${c.id === v.categoria}">${figura(desenhoDaSecao(c))}<span>${c.nome}</span></button>`)}</nav>`}
-    <div class="vitrine" id="vitrine">${vitrine()}</div><button type="button" class="descer vidro-escuro" data-acao="descer" tabindex="-1" aria-hidden="true" hidden>${t('Ver mais')}${icone('desce')}</button><aside class="lado" id="lado" aria-label="${t('Sua sacola')}">${sacola()}</aside><div class="rodape" id="rodape">${rodape()}</div></section>`,
+  consumo: () => html`<section class="tela consumo">${titulo(t('É para comer aqui ou levar?'), t('Toque em uma das opções'))}<div class="miolo"><div class="duas">${grande('consumo', 'aqui', 'bandeja', t('Comer aqui'))}${grande('consumo', 'levar', 'sacola', t('Para levar'))}</div>${voltar('inicio')}</div></section>`,
+  cardapio: () => html`<section class="cardapio ${naCasa() ? 'na-casa' : ''}">${capaFixa() && oferta() ? html`<div class="capa">${faixa()}</div>` : ''}<nav class="categorias" aria-label="${t('Categorias')}"><button type="button" class="buscar" data-acao="buscar">${icone('busca')}<span>${t('Buscar')}</span></button>${categorias().map((c) => html`<button type="button" class="secao" data-acao="categoria" data-v="${c.id}" aria-current="${c.id === secaoAtual()?.id}">${rostoDaSecao(c)}<span>${c.nome}</span></button>`)}</nav>
+    <div class="vitrine" id="vitrine">${vitrine()}</div><button type="button" class="descer vidro-escuro" data-acao="descer" tabindex="-1" aria-hidden="true" hidden>${t('Ver mais')}${icone('desce')}</button><aside class="lado" id="lado" aria-label="${t('Sua sacola')}">${sacola()}</aside><div class="rodape" id="rodape">${rodape()}</div><div class="fecho" id="fecho">${fecho()}</div></section>`,
   busca: () => digita(t('O que você procura?'), '', vazioOu(v.busca, t('Digite o nome')), tecladoLetras(), voltar('cardapio', t('Voltar ao cardápio')), html`<div class="vitrine achados" id="achados">${achados()}</div>`),
   sugestoes: () => html`<section class="tela sugestoes">${titulo(t('Que tal levar também?'), t('Toque para colocar na sacola'))}<div class="miolo"><ul class="grade">${v.sugeridos.map(produto).filter(Boolean).map((p) => cartao(p))}</ul></div><div class="acoes">${voltar('cardapio')}${seguinte('sugestoes-ok', v.itens.some((i) => v.sugeridos.includes(i.produtoId)) ? t('Continuar') : t('Não, obrigado'))}</div></section>`,
   obs: () => digita(t('Alguma observação?'), produto(deLinha(v.obsDe)?.produtoId)?.nome, vazioOu(v.obs, t('Ex.: sem cebola')), tecladoLetras(), html`${voltar('cardapio')}${seguinte('obs-ok', t('Guardar'))}`),
@@ -171,15 +171,23 @@ function categorias() {
 const secaoAtual = () => { const cs = categorias(); return cs.find((c) => c.id === v.categoria) ?? cs[0]; };
 const naCasa = () => secaoAtual()?.id === 'destaques';
 const daSecao = (id) => { const cs = categorias(); return est.produtos.filter((p) => (id === 'outros' ? !cs.some((x) => x.id === p.categoria) : p.categoria === id)); };
-/** A entrada do cardápio: as seções em botões grandes, a oferta da vez e o que mais sai. */
+/** A oferta da vez: uma faixa com a foto. No totem em pé ela fica no alto o tempo todo; no resto, abre a página de início. */
+const oferta = () => { const o = chamarizes()[0]; return o && (o.precoCheio || o.destaque) ? o : null; };
+const emPe = matchMedia('(orientation: portrait) and (min-width: 641px) and (min-height: 1100px) and (max-aspect-ratio: 4/5)'); emPe.addEventListener('change', () => { if (est && tela === 'cardapio') refazer(); });
+const capaFixa = () => emPe.matches && !ligado('letrona') && !ligado('alcance');
+const faixa = () => { const o = oferta(); return o ? html`<button type="button" class="faixa-oferta" data-acao="produto" data-v="${o.id}">${o.imagem ? html`<img src="${o.imagem}" alt="" data-desenho="${desenhoDe(o)}" decoding="async">` : semFoto(desenhoDe(o))}<span class="faixa-texto"><span class="selo">${o.precoCheio ? t('Oferta de agora') : t('Destaque da casa')}</span><b>${o.nome}</b><span class="faixa-fim"><span class="faixa-preco">${valor(o)}</span><span class="quero">${t('Quero este')}${icone('seta')}</span></span></span></button>` : ''; };
+/** A seção na coluna: a foto do que mais sai nela ou, sem foto, o desenho. */
+function rostoDaSecao(c) {
+  if (c.id === 'destaques') return semFoto('loja'); const ps = daSecao(c.id), pop = (est.populares ?? []).map(produto).filter(Boolean);
+  const f = pop.find((p) => p.imagem && ps.includes(p)) ?? ps.find((p) => p.imagem && p.disponivel); return f ? html`<img src="${f.imagem}" alt="" data-desenho="${desenhoDaSecao(c)}" decoding="async">` : semFoto(desenhoDaSecao(c));
+}
+/** A entrada do cardápio: a oferta da vez e o que mais sai. As seções estão na coluna do lado, como no cardápio inteiro. */
 function casa() {
   const pop = (est.populares ?? []).map(produto).filter((p) => p?.disponivel).slice(0, 6), mais = pop.length >= 3 ? pop : [];
-  const resto = destaques().filter((p) => !mais.includes(p)); const o = chamarizes()[0], oferta = o && (o.precoCheio || o.destaque) ? o : null;
+  const resto = destaques().filter((p) => !mais.includes(p)), o = oferta();
   // Quem já está na faixa vai para o fim da fila, para não aparecer duas vezes seguidas.
-  const fila = (ps) => [...ps].sort((a, b) => (a === oferta) - (b === oferta)).map(cartao);
-  return html`<div class="casa-topo"><h1 tabindex="-1">${realce(t('Olá! O que você vai querer?'))}</h1><button type="button" class="procurar" data-acao="buscar">${icone('busca')}<span>${t('Buscar')}</span></button><p class="guia">${t('Toque em uma categoria')}</p></div>
-    <div class="azulejos">${categorias().slice(1).map((c) => { const ps = daSecao(c.id), f = pop.find((p) => p.imagem && ps.includes(p)) ?? ps.find((p) => p.imagem && p.disponivel); return html`<button type="button" class="azulejo ${f ? 'com-foto' : ''}" data-acao="categoria" data-v="${c.id}">${f ? html`<img src="${f.imagem}" alt="" data-desenho="${desenhoDaSecao(c)}" decoding="async">` : semFoto(desenhoDaSecao(c))}<span class="azulejo-nome">${c.nome}</span></button>`; })}</div>
-    ${oferta ? html`<button type="button" class="faixa-oferta" data-acao="produto" data-v="${oferta.id}">${oferta.imagem ? html`<img src="${oferta.imagem}" alt="" data-desenho="${desenhoDe(oferta)}" decoding="async">` : semFoto(desenhoDe(oferta))}<span class="faixa-texto"><span class="selo">${oferta.precoCheio ? t('Oferta de agora') : t('Destaque da casa')}</span><b>${oferta.nome}</b><span class="faixa-preco">${oferta.precoCheio ? html`<s>${reais(oferta.precoCheio)}</s>` : ''}${preco(oferta.preco)}</span><span class="quero">${t('Quero este')}${icone('seta')}</span></span></button>` : ''}
+  const fila = (ps) => [...ps].sort((a, b) => (a === o) - (b === o)).map(cartao);
+  return html`<div class="casa-topo"><h1 tabindex="-1">${realce(t('Olá! O que você vai querer?'))}</h1><p class="guia">${t('Toque em uma categoria ou em um produto')}</p></div>${capaFixa() ? '' : faixa()}
     ${mais.length ? html`<h2>${t('Mais pedidos')}</h2><ul class="grade">${fila(mais)}</ul>` : ''}${resto.length ? html`<h2>${t('Destaques')}</h2><ul class="grade">${fila(resto)}</ul>` : ''}`;
 }
 const nomeDaSecao = (id) => est.categorias.find((c) => c.id === id)?.nome;
@@ -189,14 +197,21 @@ const desenhoDaSecao = (c) => (c.id === 'destaques' ? 'loja' : c.id === 'outros'
 const semFoto = (desenho) => html`<span class="sem-foto">${figura(desenho)}</span>`;
 const retrato = (p) => (p.imagem ? html`<img src="${p.imagem}" alt="" data-desenho="${desenhoDe(p)}" loading="lazy" decoding="async">` : semFoto(desenhoDe(p)));
 let recente = null; // o que acabou de entrar na sacola: só o número dele pula
+/** O menor preço que a pessoa pode pagar: com escolha obrigatória que custa, o preço da ficha sozinho seria mentira. */
+function aPartir(p) {
+  let menos = 0, mais = 0; for (const g of p.adicionais) { const x = g.opcoes.map((o) => o.preco).sort((a, b) => a - b), soma = (l) => l.reduce((s, y) => s + y, 0); menos += soma(x.slice(0, g.min)); mais += soma(x.slice(-g.max)); }
+  return { menos, varia: mais > menos };
+}
+const valor = (p) => { const { menos, varia } = aPartir(p), de = varia ? html`<small class="desde">${t('a partir de')}</small>` : '';
+  return p.precoCheio ? html`<span class="de-por" role="img" aria-label="${varia ? `${t('a partir de')} ` : ''}${t('De {de} por {por}', { de: reais(p.precoCheio + menos), por: reais(p.preco + menos) })}"><s aria-hidden="true">${reais(p.precoCheio + menos)}</s><span aria-hidden="true">${de}${preco(p.preco + menos)}</span></span>` : html`<span class="valor-de">${de}${preco(p.preco + menos)}</span>`; };
 const cartao = (p) => {
   const n = v.itens.filter((i) => i.produtoId === p.id).reduce((s, i) => s + i.quantidade, 0);
-  return html`<li><button type="button" class="cartao ${Math.max(p.preco, p.precoCheio ?? 0) >= 100_000 ? 'caro' : ''} ${p.precoCheio ? 'oferta' : ''} ${n ? 'dentro' : ''}" data-acao="produto" data-v="${p.id}" ${bruto(p.disponivel ? '' : 'disabled')}>${retrato(p)}<span class="cartao-texto"><span class="cartao-nome">${p.nome}</span>${p.descricao ? html`<span class="cartao-desc">${p.descricao}</span>` : ''}${p.etiquetas?.length ? html`<span class="selos">${p.etiquetas.map((e) => html`<i>${t(e)}</i>`)}</span>` : ''}${!p.disponivel ? html`<span class="acabou">${t('Acabou')}</span>` : p.precoCheio ? html`<span class="de-por" role="img" aria-label="${t('De {de} por {por}', { de: reais(p.precoCheio), por: reais(p.preco) })}"><s aria-hidden="true">${reais(p.precoCheio)}</s><span aria-hidden="true">${preco(p.preco)}</span></span>` : preco(p.preco)}</span>${p.disponivel && p.estoque <= 5 ? html`<span class="restam">${p.estoque === 1 ? t('Resta 1') : t('Restam {n}', { n: p.estoque })}</span>` : ''}${n ? html`<span class="tem ${p.id === recente ? 'pula' : ''}" role="img" aria-label="${t('{n} na sacola', { n })}">${n}</span>` : p.disponivel ? html`<span class="por-mais" aria-hidden="true">${icone('mais')}</span>` : ''}</button></li>`;
+  return html`<li><button type="button" class="cartao ${p.precoCheio ? 'oferta' : ''} ${n ? 'dentro' : ''}" data-acao="produto" data-v="${p.id}" ${bruto(p.disponivel ? '' : 'disabled')}><span class="cartao-foto">${retrato(p)}${n ? html`<span class="tem ${p.id === recente ? 'pula' : ''}" role="img" aria-label="${t('{n} na sacola', { n })}">${n}</span>` : p.disponivel ? html`<span class="por-mais" aria-hidden="true">${icone('mais')}</span>` : ''}${p.disponivel && p.estoque <= 5 ? html`<span class="restam">${p.estoque === 1 ? t('Resta 1') : t('Restam {n}', { n: p.estoque })}</span>` : ''}</span><span class="cartao-texto"><span class="cartao-nome">${p.nome}</span>${p.descricao ? html`<span class="cartao-desc">${p.descricao}</span>` : ''}${p.etiquetas?.length ? html`<span class="selos">${p.etiquetas.map((e) => html`<i>${t(e)}</i>`)}</span>` : ''}${p.disponivel ? valor(p) : html`<span class="acabou">${t('Acabou')}</span>`}</span></button></li>`;
 };
 /** Nem todo mundo sabe que a lista rola: enquanto houver produto embaixo, um botão mostra o caminho. */
 function temMais() { const x = $('#vitrine'), b = $('.descer'); if (x && b) b.hidden = x.clientHeight < 240 || x.scrollHeight - x.scrollTop - x.clientHeight < 40;
   // Nas outras áreas que rolam, a borda de baixo esmaece enquanto houver o que ver.
-  for (const e of document.querySelectorAll('.miolo, .tira ul, .escolha, .folha-corpo, .achados')) e.toggleAttribute('data-mais', e.scrollHeight - e.scrollTop - e.clientHeight > 12); }
+  for (const e of document.querySelectorAll('.miolo, .tira ul, .escolha, .folha-corpo, .achados, .categorias')) e.toggleAttribute('data-mais', e.scrollHeight - e.scrollTop - e.clientHeight > 12); }
 if ('ResizeObserver' in window) { const olho = new ResizeObserver(temMais); new MutationObserver(() => { olho.disconnect(); for (const e of [$('#vitrine'), ...document.querySelectorAll('#vitrine > *')]) if (e) olho.observe(e); }).observe(palco, { childList: true, subtree: true }); new MutationObserver(temMais).observe(folha, { childList: true, attributes: true, attributeFilter: ['open'] }); }
 for (const e of [palco, folha]) e.addEventListener('scroll', temMais, { capture: true, passive: true }); addEventListener('resize', temMais);
 function vitrine() {
@@ -211,15 +226,16 @@ function achados() {
   return ps.length ? html`<ul class="grade">${ps.map(cartao)}</ul>` : html`<p class="vazio">${t('Não achei “{x}”.', { x: v.busca.trim() })}</p>`;
 }
 const linha = (i) => { const n = i.n, p = produto(i.produtoId); return html`<li><span class="linha-foto">${retrato(p)}</span><div class="linha-nome"><b>${p.nome}</b></div><span class="linha-preco">${reais(precoItem(i) * i.quantidade)}</span><div class="passo">${est.loja.observacoes && est.loja.modo === 'comida' ? html`<button type="button" class="anotar" data-acao="obs" data-v="${n}">${icone('lapis')}${t('Observação')}</button>` : ''}<span class="conta-n"><button type="button" data-acao="menos" data-v="${n}" aria-label="${i.quantidade === 1 ? t('Tirar') : t('Menos um')}: ${p.nome}">${icone(i.quantidade === 1 ? 'lixo' : 'menos')}</button><span class="n" role="img" aria-label="${t('Quantidade')}: ${i.quantidade}">${i.quantidade}</span><button type="button" data-acao="mais-um" data-v="${n}" aria-label="${t('Mais um')}: ${p.nome}">${icone('mais')}</button></span></div>${nomesOpcoes(i).length || i.obs ? html`<p class="linha-extras">${nomesOpcoes(i).join(', ')}${i.obs ? html`<span class="obs">“${i.obs}”</span>` : ''}</p>` : ''}</li>`; };
-const sacola = (naFolha) => html`<div class="tira"><h2 tabindex="-1" ${bruto(naFolha ? 'id="folha-t" autofocus' : '')}>${t('Seu pedido')}</h2>${v.itens.length ? html`<ul>${v.itens.map(linha)}</ul><p class="soma"><span>${t('Total')}</span>${totalVivo(naFolha ? 'folha' : 'lado')}</p>` : html`<div class="vazia">${figura('sacola')}<p>${t('Toque nos produtos para colocar aqui.')}</p></div>`}</div><button type="button" class="principal" data-acao="fechar-pedido" ${bruto(v.itens.length ? '' : 'disabled')}><span>${t('Pagar')}</span>${icone('seta')}</button>`;
-const rodape = () => (v.itens.length ? html`<button type="button" class="principal ver" data-acao="ver-sacola"><span class="quantos">${icone('sacola')}<span>${quantos()} ${quantos() === 1 ? t('item') : t('itens')}</span></span><b>${t('Ver pedido')}</b>${totalVivo('rodape')}</button>` : html`<p class="dica">${icone('dedo')}${t('Toque nos produtos para colocar na sacola')}</p>`);
-const mudouSacola = () => comFoco(() => mostrarDiferenca(() => (tela === 'cardapio' ? [$('#lado'), $('#rodape')] : [palco]).concat(folha.open ? folha : []), repintarSacola));
+const sacola = (naFolha) => html`<div class="tira"><h2 tabindex="-1" ${bruto(naFolha ? 'id="folha-t" autofocus' : '')}>${t('Seu pedido')}</h2>${v.itens.length ? html`<ul>${v.itens.map(linha)}</ul><p class="soma"><span>${t('Total')}</span>${totalVivo(naFolha ? 'folha' : 'lado')}</p>` : html`<div class="vazia">${figura('sacola')}<p>${t('Toque nos produtos para colocar aqui.')}</p></div>`}</div>`;
+const rodape = () => (v.itens.length ? html`<button type="button" class="ver" data-acao="ver-sacola"><span class="quantos">${icone('sacola')}<b aria-hidden="true">${quantos()}</b><span class="so-leitor">${quantos()} ${quantos() === 1 ? t('item') : t('itens')}</span></span><span class="ver-nome">${t('Sua sacola')}</span>${icone('sobe')}<span class="ver-total"><span>${t('Subtotal')}</span>${totalVivo('rodape')}</span></button>` : html`<p class="dica">${icone('dedo')}${t('Toque nos produtos para colocar na sacola')}</p>`);
+const fecho = () => html`<button type="button" class="segundo" data-acao="cancelar">${t('Cancelar')}</button><button type="button" class="principal" data-acao="fechar-pedido" ${bruto(v.itens.length ? '' : 'disabled')}><span>${t('Confirmar pedido')}</span>${icone('seta')}</button>`;
+const mudouSacola = () => comFoco(() => mostrarDiferenca(() => (tela === 'cardapio' ? [$('#lado'), $('#rodape'), $('#fecho')] : [palco]).concat(folha.open ? folha : []), repintarSacola));
 function repintarSacola() {
   // O desconto foi calculado sobre outra sacola.
   v.cupom = null;
   if (tela === 'cardapio') {
     const y = $('#vitrine').scrollTop, l = $('.tira ul')?.scrollTop ?? 0;
-    pintar($('#vitrine'), vitrine()).scrollTop = y; pintar($('#lado'), sacola()); pintar($('#rodape'), rodape());
+    pintar($('#vitrine'), vitrine()).scrollTop = y; pintar($('#lado'), sacola()); pintar($('#rodape'), rodape()); pintar($('#fecho'), fecho());
     const u = $('.tira ul'); if (u) u.scrollTop = l;
     temMais();
   } else if (tela === 'busca') { const a = $('#achados'), y = a.scrollTop; pintar(a, achados()).scrollTop = y; } else if (tela === 'sugestoes') desenhar();
@@ -229,7 +245,7 @@ function repintarSacola() {
 }
 /** Tocar em + no fim de uma sacola comprida não pode jogar a lista de volta para o começo. */
 function pintarFolhaSacola() { const y = folha.scrollTop, l = $('.tira ul', folha)?.scrollTop ?? 0; pintar(folha, folhaSacola()); folha.scrollTop = y; const u = $('.tira ul', folha); if (u) u.scrollTop = l; if (!recado.hidden) ditar(); acender(); }
-const folhaSacola = () => html`${dito()}${passos(1)}${sacola(true)}<button type="button" class="segundo" data-acao="fechar-folha">${icone('mais')}${t('Pedir mais')}</button>`;
+const folhaSacola = () => html`${dito()}${passos(1)}${sacola(true)}<div class="acoes"><button type="button" class="segundo" data-acao="fechar-folha">${icone('mais')}${t('Pedir mais')}</button><button type="button" class="principal" data-acao="fechar-pedido"><span>${t('Pagar')}</span>${icone('seta')}</button></div>`;
 const centrarCategoria = () => $('.categorias [aria-current=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
 
 
@@ -265,16 +281,30 @@ const fotoEm = (e) => $('img, .sem-foto', e);
 function abrirProduto(p, b) {
   if (!p?.disponivel) return;
   if (!p.adicionais.length) { porMostrando(p, [], 1, b && pegarFoto(fotoEm(b))); return; }
-  escolha = { p, opcoes: new Set(), quantidade: 1 };
+  escolha = { p, opcoes: new Set(), quantidade: 1, etapa: 0 };
   abrirFolha('produto', folhaProduto()); folha.scrollTop = 0;
 }
 const doGrupo = (g) => g.opcoes.filter((o) => escolha.opcoes.has(o.id)).length;
+const falta = (g) => doGrupo(g) < g.min;
+/** Uma pergunta por vez: os números no alto dizem quantas são, e quais já foram. */
 function folhaProduto() {
-  const { p, opcoes, quantidade } = escolha; const falta = p.adicionais.find((g) => doGrupo(g) < g.min);
-  const pede = (g) => (g.min ? (g.min === g.max ? t('escolha {n}', { n: g.min }) : t('de {a} a {b}', { a: g.min, b: g.max })) : t('até {n}', { n: g.max }));
-  const grupo = (g) => { const n = doGrupo(g), ok = g.min && n >= g.min; return html`<fieldset data-grupo="${g.id}" class="${g === falta ? 'falta' : ''}"><legend><span>${g.nome}</span> <small class="${ok ? 'ok' : g.min ? 'pede' : ''}">${ok ? icone('certo') : ''}${pede(g)}</small></legend><div class="opcoes">${g.opcoes.map((o) => html`<button type="button" class="${g.max === 1 ? 'uma' : ''}" data-acao="opcao" data-v="${o.id}" data-g="${g.id}" aria-pressed="${opcoes.has(o.id)}"><i aria-hidden="true">${icone('certo')}</i><span>${o.nome}</span>${o.preco ? html`<small>+ ${reais(o.preco)}</small>` : ''}</button>`)}</div></fieldset>`; };
-  return html`${dito()}<div class="escolha"><div class="escolha-topo ${p.imagem ? 'com-foto' : ''}">${retrato(p)}<div><h2 id="folha-t" tabindex="-1" autofocus>${p.nome}</h2>${p.descricao ? html`<p class="texto">${p.descricao}</p>` : ''}</div></div>${p.adicionais.map(grupo)}</div>
-    <div class="acoes fixas">${voltar('fechar-folha')}<div class="passo"><button type="button" data-acao="qtd" data-v="-1" aria-label="${t('Menos um')}" ${bruto(quantidade === 1 ? 'disabled' : '')}>${icone('menos')}</button><span class="n" aria-live="polite">${quantidade}</span><button type="button" data-acao="qtd" data-v="1" aria-label="${t('Mais um')}">${icone('mais')}</button></div><button type="button" class="principal" data-acao="colocar">${falta ? html`<span>${t('Escolha: {x}', { x: falta.nome })}</span>${icone('desce')}` : html`<span>${t('Colocar')}</span>${preco(precoItem({ produtoId: p.id, opcoes: [...opcoes] }) * quantidade)}`}</button></div>`;
+  const { p, opcoes, quantidade, etapa } = escolha, gs = p.adicionais, g = gs[etapa], n = doGrupo(g), ultima = etapa === gs.length - 1, devendo = falta(g);
+  const pede = g.min && g.min !== g.max ? t('Escolha de {a} a {b}', { a: g.min, b: g.max }) : g.max === 1 ? t('Escolha 1 opção') : g.min ? t('Escolha {n} opções', { n: g.max }) : t('Escolha até {n} opções', { n: g.max });
+  const desenhos = g.opcoes.map((o) => figuraDaOpcao(o.nome)), comDesenho = desenhos.every(Boolean); const travou = gs.findIndex(falta);
+  const etapas = gs.length < 2 ? '' : html`<ol class="etapas">${gs.map((x, i) => html`<li><button type="button" data-acao="etapa" data-v="${i}" class="${i < etapa ? 'feita' : ''}" ${bruto(i === etapa ? 'aria-current="step"' : '')} aria-label="${t('Escolha {n} de {de}: {x}', { n: i + 1, de: gs.length, x: x.nome })}" ${bruto(travou >= 0 && i > travou && i !== etapa ? 'disabled' : '')}>${i + 1}</button></li>`)}</ol>`;
+  return html`${dito()}<div class="escolha"><div class="escolha-topo ${p.imagem ? 'com-foto' : ''}">${retrato(p)}<div><h2 id="folha-t" tabindex="-1" autofocus>${p.nome}</h2>${p.descricao ? html`<p class="texto">${p.descricao}</p>` : ''}</div></div>${etapas}
+    <fieldset data-grupo="${g.id}"><legend tabindex="-1"><span class="pergunta">${g.nome}<small>${pede}</small></span><span class="conta-opcoes" role="img" aria-label="${t('{n} de {de} escolhidas', { n, de: g.max })}" data-ok="${n > 0 && !devendo}">${n}/${g.max}</span><span class="${g.min ? 'pede' : 'livre'}">${g.min ? t('Obrigatório') : t('Opcional')}</span></legend>
+      <div class="opcoes ${comDesenho ? 'com-desenho' : ''}">${g.opcoes.map((o, i) => html`<button type="button" class="${g.max === 1 ? 'uma' : ''}" data-acao="opcao" data-v="${o.id}" data-g="${g.id}" aria-pressed="${opcoes.has(o.id)}"><i aria-hidden="true">${icone('certo')}</i><span>${o.nome}${o.preco ? html`<small>+ ${reais(o.preco)}</small>` : ''}</span>${comDesenho ? figura(desenhos[i]) : ''}</button>`)}</div></fieldset></div>
+    <div class="acoes fixas ${ultima ? 'com-conta' : ''}">${etapa ? voltar('etapa-antes', t('Anterior')) : voltar('fechar-folha')}${ultima ? html`<div class="passo"><button type="button" data-acao="qtd" data-v="-1" aria-label="${t('Menos um')}" ${bruto(quantidade === 1 ? 'disabled' : '')}>${icone('menos')}</button><span class="n" aria-live="polite">${quantidade}</span><button type="button" data-acao="qtd" data-v="1" aria-label="${t('Mais um')}">${icone('mais')}</button></div><button type="button" class="principal cor" data-acao="colocar" data-falta="${devendo}"><span>${t('Colocar')}</span>${preco(precoItem({ produtoId: p.id, opcoes: [...opcoes] }) * quantidade)}</button>` : html`<button type="button" class="principal" data-acao="proximo" data-falta="${devendo}"><span>${t('Próximo')}</span>${icone('seta')}</button>`}</div>`;
+}
+/** Sem a escolha obrigatória não anda: diz o que falta e mostra onde. */
+function podeAndar() {
+  const g = escolha.p.adicionais[escolha.etapa]; if (!falta(g)) return true;
+  avisar(t('Escolha: {x}', { x: g.nome }), 4000); const e = $('legend', folha), x = $('.escolha', folha), alto = e.getBoundingClientRect().top - x.getBoundingClientRect().top - ($('.etapas', x)?.offsetHeight ?? 0); if (alto < 0) x.scrollBy({ top: alto - 12, behavior: 'smooth' }); chamarAtencao(e); return false;
+}
+function irParaEtapa(n) {
+  const lado = Math.sign(n - escolha.etapa); escolha.etapa = n; const y = $('.escolha', folha).scrollTop; pintar(folha, folhaProduto()); const x = $('.escolha', folha); x.scrollTop = Math.min(y, $('.etapas', x)?.offsetTop ?? 0);
+  deslizar($('fieldset', x), lado); $('legend', x).focus({ preventScroll: true }); calarRecado(); temMais(); if (ouvindo) lerPartes(folha, 'legend, .opcoes button');
 }
 function redesenharProduto(foco) { mostrarDiferenca(() => [folha], () => { const y = $('.escolha').scrollTop; pintar(folha, folhaProduto()); $('.escolha').scrollTop = y; }); foco && $(foco, folha)?.focus({ preventScroll: true }); }
 
@@ -462,7 +492,7 @@ let tOcioso, tContagem;
 function mexeu() {
   clearTimeout(tOcioso);
   // Alguém trocou o idioma ou ligou o contraste e foi embora: a próxima pessoa encontra o totem como ele é.
-  if (tela === 'inicio' && (idioma !== 'pt' || algumaAjuda() || folha.open)) tOcioso = setTimeout(recomecar, 30_000);
+  if (tela === 'inicio' && (v.voltou || idioma !== 'pt' || algumaAjuda() || folha.open)) tOcioso = setTimeout(recomecar, 30_000);
   if (['carregando', 'vincular', 'inicio', 'enviando', 'pix'].includes(tela) || !est) return;
   tOcioso = setTimeout(perguntar, (tela === 'fim' ? 20 : tela === 'duvida' ? 60 : est.loja.ociosidadeS) * 1000);
 }
@@ -528,19 +558,21 @@ async function usarCupom() {
 
 // ── Toques ──
 const ACOES = {
-  comecar() { if (!est.loja.aberto) return avisar(t('A loja está fechada agora.')); telaCheia(); contar('comecou'); v = { ...zerado(), categoria: categorias()[0]?.id ?? null }; ir(est.loja.modo === 'comida' && est.loja.perguntarConsumo ? 'consumo' : 'cardapio'); },
+  comecar() { if (!est.loja.aberto) return avisar(t('A loja está fechada agora.')); telaCheia(); if (!v.voltou) contar('comecou'); v = { ...zerado(), categoria: categorias()[0]?.id ?? null }; ir(est.loja.modo === 'comida' && est.loja.perguntarConsumo ? 'consumo' : 'cardapio'); },
   consumo(x) { v.consumo = x; ir('cardapio'); }, cardapio() { ir('cardapio'); }, cancelar() { if (v.itens.length) abrirFolha('cancelar', folhaCancelar()); else recomecar(); }, descer() { const x = $('#vitrine'); x.scrollBy({ top: x.clientHeight * .8, behavior: 'smooth' }); }, buscar() { v.busca = ''; ir('busca'); }, recomecar, continuo() { pararPergunta(); mexeu(); },
-  categoria(x) { const ids = categorias().map((c) => c.id), lado = Math.sign(ids.indexOf(x) - ids.indexOf(v.categoria ?? ids[0])), casa = naCasa(); v.categoria = x; v.limite = 90; desenhar(); deslizar($('#vitrine'), lado); if (casa && !naCasa()) chegarDaBorda($('.categorias')); $(`.categorias [data-v="${CSS.escape(x)}"]`)?.focus({ preventScroll: true }); }, mais() { v.limite += 90; mudouSacola(); }, produto(x, b) { abrirProduto(produto(x), b); },
+  inicio() { v.voltou = true; ir('inicio'); },
+  categoria(x) { const ids = categorias().map((c) => c.id), lado = Math.sign(ids.indexOf(x) - ids.indexOf(v.categoria ?? ids[0])), y = $('.categorias').scrollTop; v.categoria = x; v.limite = 90; desenhar(); $('.categorias').scrollTop = y; centrarCategoria(); vidros(); deslizar($('#vitrine'), lado); $(`.categorias [data-v="${CSS.escape(x)}"]`)?.focus({ preventScroll: true }); }, mais() { v.limite += 90; mudouSacola(); }, produto(x, b) { abrirProduto(produto(x), b); },
   menos(n) { const i = deLinha(n); if (!i) return; if (--i.quantidade < 1) v.itens = v.itens.filter((x) => x !== i); mudouSacola(); dizerQuantos(i.quantidade); }, 'mais-um'(n) { const i = deLinha(n); if (!i || !cabe(i.produtoId, 1)) return; i.quantidade = Math.min(99, i.quantidade + 1); mudouSacola(); dizerQuantos(i.quantidade); },
   'ver-sacola'() { abrirFolha('sacola', folhaSacola()); }, 'fechar-folha'() { fecharFolha(); if (ouvindo) ler(); },
   opcao(id, b) {
     const g = escolha.p.adicionais.find((x) => x.id === b.dataset.g);
-    if (escolha.opcoes.has(id)) escolha.opcoes.delete(id); else { if (g.max === 1) g.opcoes.forEach((o) => escolha.opcoes.delete(o.id)); if (doGrupo(g) >= g.max) return avisar(t('Em {x}, escolha até {n}.', { x: g.nome, n: g.max })); escolha.opcoes.add(id); }
+    if (escolha.opcoes.has(id)) escolha.opcoes.delete(id); else { if (g.max === 1) g.opcoes.forEach((o) => escolha.opcoes.delete(o.id)); if (doGrupo(g) >= g.max) return avisar(t('Em {x}, escolha até {n}.', { x: g.nome, n: g.max })); escolha.opcoes.add(id); if (!recado.hidden && !falta(g)) calarRecado(); }
     redesenharProduto(`[data-v="${CSS.escape(id)}"]`);
   },
   qtd(d) { escolha.quantidade = Math.min(99, Math.max(1, escolha.quantidade + Number(d))); redesenharProduto(`[data-acao=qtd][data-v="${d}"]`); dizerQuantos(escolha.quantidade); },
-  colocar() { const f = escolha.p.adicionais.find((g) => doGrupo(g) < g.min); if (f) { $(`[data-grupo="${CSS.escape(f.id)}"]`, folha).scrollIntoView({ block: 'center', behavior: 'smooth' }); return; } const { p, opcoes, quantidade } = escolha; porMostrando(p, [...opcoes], quantidade, pegarFoto(fotoEm($('.escolha-topo', folha)), $('[data-acao=colocar]', folha)), true); },
-  'fechar-pedido'() { if (!v.itens.length) return; if (!v.foiPagar) { v.foiPagar = true; contar('foi_pagar'); } seguir(); }, 'sugestoes-ok'() { seguir(); },
+  etapa(n) { irParaEtapa(Number(n)); }, 'etapa-antes'() { irParaEtapa(escolha.etapa - 1); }, proximo() { if (podeAndar()) irParaEtapa(escolha.etapa + 1); },
+  colocar() { const f = escolha.p.adicionais.findIndex(falta); if (f >= 0 && f !== escolha.etapa) irParaEtapa(f); if (!podeAndar()) return; const { p, opcoes, quantidade } = escolha; porMostrando(p, [...opcoes], quantidade, pegarFoto(fotoEm($('.escolha-topo', folha)), $('[data-acao=colocar]', folha)), true); },
+  'fechar-pedido'() { if (!v.itens.length) return; if (tela === 'cardapio' && !folha.open && !$('#lado').offsetWidth) return ACOES['ver-sacola'](); /* a sacola ainda não foi vista: confere antes */ if (!v.foiPagar) { v.foiPagar = true; contar('foi_pagar'); } seguir(); }, 'sugestoes-ok'() { seguir(); },
   obs(n) { const i = deLinha(n); if (!i) return; v.obsDe = i.n; v.obs = i.obs ?? ''; ir('obs'); }, 'obs-ok'() { const i = deLinha(v.obsDe); const o = v.obs.trim(); if (i) { if (o) i.obs = o; else delete i.obs; } ir('cardapio'); },
   cupom() { v.cupomTexto = ''; ir('cupom'); }, 'cupom-ok'() { void usarCupom(); }, 'tirar-cupom'() { v.cupom = null; ir('pagamento'); },
   idioma(x) { const saida = guardarSaida(palco); falar(x); refazer(); trocarTexto(saida); mostrarAjudas(`[data-acao=idioma][data-v=${x}]`); if (ouvindo) ler(); }, ouvir() { ouvindo = !ouvindo; if (ouvindo) contar('ajuda_usada'); else calar(); mostrarAjudas('[data-acao=ouvir]'); virarChave($('[data-acao=ouvir] > i', folha), ouvindo); if (ouvindo) ler(); }, acesso() { abrirFolha('acesso', folhaAcesso()); },
@@ -550,14 +582,17 @@ const ACOES = {
   letra() { ligar('letrona', 'letra'); }, contraste() { ligar('contraste', 'contraste'); }, alcance() { ligar('alcance', 'alcance'); },
 };
 const dizerQuantos = (n) => { if (ouvindo) dizer(`${t('Quantidade')}: ${n}`, lingua()); };
-function ligar(classe, acao) { if (document.body.classList.toggle(classe)) contar('ajuda_usada'); mostrarAjudas(`[data-acao=${acao}]`); virarChave($(`[data-acao=${acao}] > i`, folha), ligado(classe)); }
+function ligar(classe, acao) { if (document.body.classList.toggle(classe)) contar('ajuda_usada'); mostrarAjudas(`[data-acao=${acao}]`); virarChave($(`[data-acao=${acao}] > i`, folha), ligado(classe)); if (tela === 'cardapio') refazer(); }
 /** A marca do idioma e da seção escolhida escorrega até o lugar novo. */
 const vidros = () => { escorregar($('.linguas', palco), '[aria-pressed=true]', 'inicio'); escorregar($('.linguas', folha), '[aria-pressed=true]', 'folha'); escorregar($('.categorias', palco), '[aria-current=true]', 'secoes'); acender(); };
 /** A folha de acessibilidade continua aberta, já do jeito novo, com o foco onde estava. */
 function mostrarAjudas(foco) { focoNaIlha(); for (const b of document.querySelectorAll('.acesso')) b.dataset.ligado = algumaAjuda(); if (folha.open && folha.dataset.tipo === 'acesso') { const y = $('.folha-corpo', folha).scrollTop; pintar(folha, folhaAcesso()); $('.folha-corpo', folha).scrollTop = y; } $(foco, folha.open ? folha : palco)?.focus({ preventScroll: true }); temMais(); vidros(); }
 quandoTiverVoz(() => { if (est) { pintar(topo, ['carregando', 'vincular', 'inicio'].includes(tela) ? '' : barraTopo()); if (tela === 'inicio') desenhar(); } });
+// Toque duplo: o segundo cai no botão que acabou de aparecer no mesmo lugar ("Confirmar" vira "Pagar") e andaria sem ninguém ver.
+const ANDA = ['proximo', 'etapa-antes', 'fechar-pedido']; let toque = { t: -1e9 };
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-acao]'); if (!b || b.disabled) return;
+  if (e.detail) { const antes = toque, acao = b.dataset.acao; toque = { t: performance.now(), x: e.clientX, y: e.clientY, acao }; if (toque.t - antes.t < 600 && Math.hypot(toque.x - antes.x, toque.y - antes.y) < 40 && (acao !== antes.acao || ANDA.includes(acao))) { toque = antes; return; } }
   // Depois do toque, o foco sai do botão: senão o Enter do leitor "clica" nele.
   if (e.detail) b.blur();
   if (ouvindo && !['tecla', 'ouvir'].includes(b.dataset.acao)) dizer(b.getAttribute('aria-label') ?? falado(b), lingua()); else if (ouvindo && b.dataset.acao === 'tecla') dizer(b.textContent, lingua());
@@ -569,7 +604,7 @@ folha.addEventListener('click', (e) => { if (e.target === folha && performance.n
 folha.addEventListener('close', () => { const e = document.activeElement; if (abriu && (e === document.body || folha.contains(e))) [...palco.querySelectorAll(abriu)].find(aVista)?.focus({ preventScroll: true }); abriu = null; });
 ocioso.addEventListener('cancel', (e) => { e.preventDefault(); ACOES.continuo(); });
 for (const e of ['contextmenu', 'gesturestart', 'dragstart']) addEventListener(e, (x) => x.preventDefault());
-document.addEventListener('error', (e) => { if (!e.target.matches?.('img[data-desenho]')) return; const x = document.createElement('template'); for (const c of ['.disco', '.azulejo', '.escolha-topo']) e.target.closest(c)?.classList.remove('com-foto'); pintar(x, e.target.closest('.disco') ? figura(e.target.dataset.desenho) : semFoto(e.target.dataset.desenho)); e.target.replaceWith(x.content); }, true);
+document.addEventListener('error', (e) => { if (!e.target.matches?.('img[data-desenho]')) return; const x = document.createElement('template'); for (const c of ['.disco', '.escolha-topo']) e.target.closest(c)?.classList.remove('com-foto'); pintar(x, e.target.closest('.disco') ? figura(e.target.dataset.desenho) : semFoto(e.target.dataset.desenho)); e.target.replaceWith(x.content); }, true);
 
 function telaCheia() {
   if (!matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches && !document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => undefined);

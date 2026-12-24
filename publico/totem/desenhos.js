@@ -3,7 +3,7 @@ import { simples } from './esperteza.js';
 
 // ── Ícones de botão: traço, na cor do texto ──
 const ICONES = {
-  seta: '<path d="M4 12h16M13 5l7 7-7 7"/>', volta: '<path d="M20 12H4M11 5l-7 7 7 7"/>', desce: '<path d="M12 4v16M5 13l7 7 7-7"/>', vai: '<path d="m9 5 7 7-7 7"/>', certo: '<path d="m5 12.500 4.500 4.500L19 7.500"/>', fecha: '<path d="m6 6 12 12M18 6 6 18"/>', apaga: '<path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7zM12 9.500l5 5M17 9.500l-5 5"/>',
+  seta: '<path d="M4 12h16M13 5l7 7-7 7"/>', volta: '<path d="M20 12H4M11 5l-7 7 7 7"/>', desce: '<path d="M12 4v16M5 13l7 7 7-7"/>', vai: '<path d="m9 5 7 7-7 7"/>', sobe: '<path d="m5 15 7-7 7 7"/>', certo: '<path d="m5 12.500 4.500 4.500L19 7.500"/>', fecha: '<path d="m6 6 12 12M18 6 6 18"/>', apaga: '<path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7zM12 9.500l5 5M17 9.500l-5 5"/>',
   mais: '<path d="M12 5v14M5 12h14"/>', menos: '<path d="M5 12h14"/>', lixo: '<path d="M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13M10 11v5M14 11v5"/>', lapis: '<path d="m4 20 1-4.500L16 4.500l3.500 3.500L8.500 19z"/>', cupom: '<path d="M3 7h18v3.500a1.500 1.500 0 0 0 0 3V17H3v-3.500a1.500 1.500 0 0 0 0-3zM14 7v10"/>', relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/>',
   contraste: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/>', alcance: '<path d="M4 4h16M12 8v11M6.500 13.500 12 19l5.500-5.500"/>', letra: '<path d="M2.500 19 8 5l5.500 14M4.500 14.500h7M15.500 19l3-7.500 3 7.500M16.500 16.500h4"/>',
   acesso: '<circle cx="12" cy="12" r="9.500"/><circle cx="12" cy="7.300" r="1.100" fill="currentColor"/><path d="M7.500 10.200c3 .9 6 .9 9 0M12 11v3l-2.200 4.200M12 14l2.200 4.200"/>',
@@ -42,6 +42,12 @@ const FIGURAS = {
   loja: '<path class="d" d="M16 42h64v43H16z"/><path class="a" d="M14 14h68l8 24c0 13-16 13-17 1-1 12-16 12-17 0-1 12-15 12-16 0-1 12-16 12-17 0-1 12-17 12-17-1z"/><path class="b" d="M53 56h18v29H53z"/><path class="c" d="M25 56h19v15H25z"/>',
   pix: '<path class="a" d="m48 6 42 42-42 42L6 48z"/><path d="m27 33 21 21 21-21M27 65l21-21 21 21" fill="none" class="lc" stroke-width="6.500"/>',
   registradora: '<path class="b" d="M10 56h76v25c0 3-2 5-5 5H15c-3 0-5-2-5-5z"/><path class="a" d="M20 34h56l10 22H10z"/><path class="d" d="M30 10h36v24H30z"/><path d="M37 18h22M37 25h13" fill="none" class="lb" stroke-width="3.500"/><path d="M38 70h20" fill="none" class="lc" stroke-width="5"/><g class="c"><circle cx="34" cy="45" r="3"/><circle cx="48" cy="45" r="3"/><circle cx="62" cy="45" r="3"/></g>',
+  carneMal: '<path class="b" d="M10 46c0-19 17-31 37-30 24 1 40 14 39 31-1 18-14 32-31 33-13 1-15-9-25-12C18 65 10 60 10 46z"/><path class="a" d="M19 46c0-13 13-22 28-21 19 1 30 10 29 22-1 13-10 23-22 24-9 0-11-8-20-11-8-3-15-5-15-14z"/><path class="d" d="M29 45c1-8 9-12 18-11 12 1 19 6 18 13-1 8-6 13-12 13-6 0-7-5-13-7-6-1-11-3-11-8z"/>',
+  carnePonto: '<path class="b" d="M10 46c0-19 17-31 37-30 24 1 40 14 39 31-1 18-14 32-31 33-13 1-15-9-25-12C18 65 10 60 10 46z"/><path class="a" d="M23 45c1-11 12-17 25-16 16 1 24 8 23 17-1 11-8 18-17 19-8 0-9-7-17-9-7-2-14-4-14-11z"/>',
+  carneBem: '<path class="b" d="M10 46c0-19 17-31 37-30 24 1 40 14 39 31-1 18-14 32-31 33-13 1-15-9-25-12C18 65 10 60 10 46z"/><path d="M28 34l12 24M44 28l14 30M61 30l8 18" fill="none" class="la" stroke-width="4.500"/>',
+  bacon: '<path class="a" d="M8 34c12-14 24 8 38-4s26-6 42 2v14c-14-8-28-10-42 2S20 38 8 50z"/><path class="d" d="M8 40c12-13 24 8 38-4s26-6 42 1v4c-14-8-28-9-42 2S20 34 8 45z"/><path class="b" d="M8 58c12-14 24 8 38-4s26-6 42 2v14c-14-8-28-10-42 2S20 62 8 74z"/><path class="a" d="M8 64c12-13 24 8 38-4s26-6 42 1v4c-14-8-28-9-42 2S20 58 8 69z"/>',
+  ovo: '<path class="b" d="M14 50c-6-16 8-22 18-28s24-10 36 0c10 8 22 16 18 32-3 13-12 12-22 18-12 8-22 10-34 2-9-6-13-14-16-24z"/><path class="c" d="M20 49c-4-12 7-17 15-22s20-8 29 0c9 7 18 14 15 26-3 9-10 10-18 15-10 6-18 8-28 1-7-5-11-12-13-20z"/><circle class="a" cx="47" cy="47" r="14"/><path d="M40 43c1-3 4-5 7-5" fill="none" class="lc" stroke-width="3.500"/>',
+  queijo: '<path class="d" d="M8 50 62 20c14 4 24 16 26 30z"/><path class="a" d="M8 50h80v24c0 3-2 5-5 5H13c-3 0-5-2-5-5z"/><g class="b"><circle cx="30" cy="66" r="6"/><circle cx="54" cy="62" r="4.500"/><circle cx="72" cy="70" r="5"/><ellipse cx="60" cy="37" rx="7" ry="4"/></g>',
   mesa: '<ellipse class="a" cx="48" cy="40" rx="40" ry="12"/><path class="b" d="M44 50h8v28h-8z"/><path class="b" d="M28 82c0-6 40-6 40 0z"/><ellipse class="c" cx="48" cy="37" rx="19" ry="5.500"/><path class="b" d="M34 34c0-18 28-18 28 0z"/><circle class="b" cx="48" cy="17" r="3.500"/>',
 };
 export const figura = (n) => html`<svg class="figura" viewBox="0 0 96 96" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${bruto(FIGURAS[n])}</svg>`;
@@ -67,3 +73,18 @@ const achar = (nome, modo) => {
   return primeira(PISTAS) ?? (/cachorr/.test(x) ? 'cachorro' : primeira(VAGAS));
 };
 export const figuraDe = (nome, secao, modo) => achar(nome, modo) ?? achar(secao ?? '', modo) ?? (modo === 'varejo' ? 'caixa' : 'prato');
+
+// ── Traço grande: o desenho dos blocos de escolha, numa cor só ──
+const TRACOS = {
+  bandeja: '<path d="M4 41h40M8 41l2.500 4h27L40 41"/><path d="M8 25c0-6.500 5-10.500 11-10.500S30 18.500 30 25z"/><path d="M7 29.500c2 0 2 2 4 2s2-2 4-2 2 2 4 2 2-2 4-2 2 2 4 2 2-2 4-2"/><path d="M8 35.500h22V37a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4z"/><path d="M15 20h.010M20 18.500h.010M24 21h.010"/><path d="M33.500 19h9L41 41h-6zM32.500 19h11M38 19l1.500-10H43"/>',
+  sacola: '<path d="M9 16h30l2.500 28h-35z"/><path d="M17 21v-8a7 7 0 0 1 14 0v8"/><path d="M17.500 30.500c1.500 6 11.500 6 13 0"/>',
+  pix: '<rect x="13" y="4" width="22" height="40" rx="4"/><path d="M21 39.500h6"/><path d="M18.500 12.500h4v4h-4zM25.500 12.500h4v4h-4zM18.500 19.500h4v4h-4zM25.500 19.500h.010M29.500 19.500v4M25.500 23.500h.010M18.500 30l3 3 6-6"/>',
+  registradora: '<path d="M7 31h34v9a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3zM7 31l4-13h26l4 13"/><path d="M17 18V6h14v12M21 10.500h6M20 37h8"/><path d="M17 24h.010M24 24h.010M31 24h.010"/>',
+};
+export const traco = (n) => html`<svg class="traco" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${bruto(TRACOS[n])}</svg>`;
+
+// ── Nas opções de um produto, o que se põe a mais tem o seu desenho ──
+const OPCOES = [
+  ['carneMal', /mal passad|malpassad/], ['carnePonto', /ao ponto/], ['carneBem', /bem passad/], ['bacon', /bacon/], ['ovo', /\bovos?\b/], ['queijo', /queijo|cheddar|mussarela|mucarela|catupiry|requeijao/],
+];
+export const figuraDaOpcao = (nome) => OPCOES.find(([, r]) => r.test(simples(nome)))?.[0] ?? achar(nome, 'comida');

@@ -48,9 +48,9 @@ async function comJeito(p: Page, jeitos: string[]) { await p.click('[data-acao=a
 
 const caminho = async (p: Page, olhar: (onde: string) => Promise<void>) => {
   await olhar('início'); await p.click('.tocar'); await olhar('consumo'); await p.click('[data-v=levar]'); await olhar('cardápio vazio'); await p.click('.cartao:has-text("Xis")'); await olhar('produto');
-  await p.click('[data-acao=colocar]'); await p.click('.opcoes >> text=Ao ponto'); await p.click('.opcoes >> text=Bacon'); await p.click('[data-acao=colocar]'); await p.locator('#recado:not([hidden])').waitFor(); await olhar('cardápio com sacola');
+  await p.click('[data-acao=proximo]'); await p.click('.opcoes >> text=Ao ponto'); await p.click('[data-acao=proximo]'); await olhar('segunda etapa'); await p.click('.opcoes >> text=Bacon'); await p.click('[data-acao=colocar]'); await p.locator('#recado:not([hidden])').waitFor(); await olhar('cardápio com sacola');
   await p.click('[data-acao=cancelar]'); await olhar('cancelar'); await p.click('dialog [data-acao=fechar-folha]'); await p.click('[data-acao=buscar]'); for (const c of 'MI') await p.click(`.tecla[data-v=${c}]`); await olhar('busca'); await p.click('.digita >> [data-acao=cardapio]');
-  if (await p.locator('.ver').isVisible()) { await p.click('.ver'); await olhar('sacola'); } await p.locator('[data-acao=fechar-pedido]:visible').click(); await p.locator('.sugestoes').waitFor(); await olhar('sugestões'); await p.click('[data-acao=sugestoes-ok]'); await p.click('.tecla[data-v=A]'); await olhar('nome'); await p.click('[data-acao=nome-ok]'); await p.locator('.fim .senha').waitFor(); await olhar('fim');
+  if (await p.locator('.ver').isVisible()) { await p.click('.ver'); await olhar('sacola'); } await p.locator('[data-acao=fechar-pedido]:visible').last().click(); await p.locator('.sugestoes').waitFor(); await olhar('sugestões'); await p.click('[data-acao=sugestoes-ok]'); await p.click('.tecla[data-v=A]'); await olhar('nome'); await p.click('[data-acao=nome-ok]'); await p.locator('.fim .senha').waitFor(); await olhar('fim');
 };
 test('as telas passam nas regras WCAG AA: normal, contraste e letra maior', async () => {
   const dono = await praca(), falhas: string[] = []; await Promise.all([[], ['contraste'], ['letra']].map(async (jeitos) => { const t = await totem(dono); const { p } = t; if (jeitos.length) { await comJeito(p, jeitos); await axe(p, `${jeitos} painel`, falhas); await p.click('dialog [data-acao=fechar-folha]'); } await caminho(p, (onde) => axe(p, `${jeitos} ${onde}`, falhas)); assert.deepEqual(t.erros, []); await t.ctx.close(); })); assert.deepEqual(falhas, []);
@@ -101,7 +101,7 @@ test('as formas de pagar, o QR do Pix e os passos aparecem inteiros', async () =
   try {
     const d = await b.loja('Lanchonete da Praça do Mercado'); await d.ok('PUT', '/api/painel/pix', { token: 'APP_USR-1234567890123456' }); await d.ok('PATCH', '/api/painel/loja', { nomeCliente: 'nao', perguntarConsumo: false }); await d.ok('POST', '/api/painel/produtos', { nome: 'Café', preco: 129990 });
     await emTodos(d, b.base, falhas, async (p, onde) => {
-      await p.click('.tocar'); await p.click('.cartao'); if (await p.locator('.ver').isVisible()) await p.click('.ver'); await p.click('[data-acao=fechar-pedido]:visible'); await p.locator('.pagamento').waitFor(); await p.waitForTimeout(500); falhas.push(...(await cortados(p, '.grande b, .conta')).map((x) => `${onde} pagar ${x}`));
+      await p.click('.tocar'); await p.click('.cartao'); if (await p.locator('.ver').isVisible()) await p.click('.ver'); await p.locator('[data-acao=fechar-pedido]:visible').last().click(); await p.locator('.pagamento').waitFor(); await p.waitForTimeout(500); falhas.push(...(await cortados(p, '.grande b, .conta')).map((x) => `${onde} pagar ${x}`));
       await p.click('[data-acao=pagar][data-v=pix]'); await p.locator('.pix .qr svg').waitFor(); await p.waitForTimeout(500); falhas.push(...(await cortados(p, '.qr svg, .pix .valor, .pix .como li')).map((x) => `${onde} pix ${x}`));
     }); assert.deepEqual(falhas, []);
   } finally { await b.fim(); await mp.fim(); }
@@ -115,11 +115,13 @@ test('na busca, o que foi achado aparece junto com o teclado; e a frase comprida
     falhas.push(...(await cortados(p, '#achados .cartao .cartao-nome, .campo')).map((x) => `${onde} busca ${x}`)); await p.click('#achados .cartao'); await p.locator('#recado:has-text("Suco")').waitFor();
   }); assert.deepEqual(falhas, []);
 });
-test('no totem grande, o cardápio abre com as categorias e a sacola fica sempre à vista', async () => {
-  const dono = await praca(), t = await totem(dono, a.base, { viewport: { width: 1080, height: 1920 } }); const { p } = t; await p.click('.tocar'); await p.click('[data-v=levar]'); await p.locator('h1:has-text("O que você vai querer?")').waitFor();
-  assert.deepEqual(await p.locator('.azulejo-nome').allTextContents(), ['Lanches', 'Bebidas']); assert.equal(await p.locator('#lado [data-acao=fechar-pedido]').isDisabled(), true); await p.click('.azulejo:has-text("Bebidas")'); await p.locator('.vitrine h1:has-text("Bebidas")').waitFor(); assert.equal(await p.locator('.categorias [aria-current=true]').textContent(), 'Bebidas');
-  await p.click('.cartao:has-text("Suco")'); await p.click('#lado [data-acao=mais-um]'); await p.locator('#lado .n:text-is("2")').waitFor(); assert.equal(await p.locator('.ver').isVisible(), false); await p.click('[data-acao=categoria][data-v=destaques]'); await p.locator('.azulejo').first().waitFor();
-  await p.click('#lado [data-acao=fechar-pedido]'); await p.locator('.sugestoes, .digita').waitFor(); assert.deepEqual(t.erros, []); await t.ctx.close();
+test('no totem grande, as categorias ficam na coluna, a faixa em cima e a sacola embaixo, com desistir e seguir', async () => {
+  const dono = await praca(), t = await totem(dono, a.base, { viewport: { width: 1080, height: 1920 } }); const { p } = t; await p.click('.tocar'); await p.click('[data-v=levar]'); await p.locator('h1:has-text("O que você vai querer?")').waitFor(); await p.waitForTimeout(700);
+  assert.deepEqual((await p.locator('.categorias .secao').allTextContents()).map((x) => x.trim()).slice(-2), ['Lanches', 'Bebidas']); assert.equal(await p.locator('#fecho [data-acao=fechar-pedido]').isDisabled(), true); assert.equal(await p.locator('.ver').count(), 0);
+  const cx = async (q: string) => (await p.locator(q).first().boundingBox())!; const [cat, vit] = [await cx('.categorias'), await cx('.vitrine')]; assert.ok(cat.x === 0 && cat.x + cat.width <= vit.x + 1, 'as categorias ficam ao lado dos produtos');
+  await p.click('.secao:has-text("Bebidas")'); await p.locator('.vitrine h1:has-text("Bebidas")').waitFor(); assert.equal((await p.locator('.categorias [aria-current=true]').textContent())!.trim(), 'Bebidas');
+  await p.click('.cartao:has-text("Suco")'); await p.locator('.ver:has-text("Subtotal")').waitFor(); const [ver, fecho] = [await cx('.ver'), await cx('#fecho')]; assert.ok(ver.y + ver.height <= fecho.y + 1 && Math.abs(fecho.y + fecho.height - 1920) < 2, 'a sacola em cima dos dois botões');
+  await p.click('#fecho [data-acao=fechar-pedido]'); await p.locator('dialog[data-tipo=sacola]').waitFor(); await p.click('dialog [data-acao=mais-um]'); await p.locator('dialog .n:text-is("2")').waitFor(); await p.click('dialog [data-acao=fechar-pedido]'); await p.locator('.sugestoes, .digita').waitFor(); assert.deepEqual(t.erros, []); await t.ctx.close();
 });
 test('teclado e leitor de tela: o foco não se perde, a sacola tem nome e o que não está ligado diz que não está', async () => {
   const dono = await praca(), t = await totem(dono); const { p } = t; const foco = () => p.evaluate(() => { const e = document.activeElement as HTMLElement; return e.dataset.acao ?? e.tagName; });

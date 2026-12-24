@@ -19,8 +19,8 @@ test('comprar tocando: adicional obrigatório, nome, senha, cupom com códigos q
   const dono = await padaria();
   const t = await totem(dono, a.base, {}, true); const { p } = t;
   await p.click('.tocar'); await p.click('text=Para levar'); await p.click('.cartao:has-text("Xis")');
-  await p.click('[data-acao=colocar]'); assert.ok(await p.locator('#folha').isVisible(), 'sem escolher o ponto não entra');
-  await p.click('.opcoes >> text=Ao ponto'); await p.click('.opcoes >> text=Bacon'); await p.click('[data-acao=colocar]'); await p.click('.cartao:has-text("Pão")');
+  await p.click('[data-acao=proximo]'); assert.ok(await p.locator('.pergunta:has-text("Ponto")').isVisible(), 'sem escolher o ponto não anda'); assert.equal(await p.locator('[data-acao=colocar]').count(), 0);
+  await p.click('.opcoes >> text=Ao ponto'); await p.click('[data-acao=proximo]'); await p.click('.opcoes >> text=Bacon'); await p.click('[data-acao=colocar]'); await p.click('.cartao:has-text("Pão")');
   await p.click('.ver'); await p.click('dialog [data-acao=mais-um] >> nth=1'); assert.match((await p.textContent('dialog .soma'))!, /32/);
   await p.click('dialog [data-acao=fechar-pedido]'); for (const c of 'JOA') await p.click(`.tecla[data-v=${c}]`); await p.click('.tecla[data-v=acento]'); await p.click('.tecla[data-v=acento]'); await p.click('.tecla[data-v=acento]'); await p.click('.tecla[data-v=O]'); assert.equal(await p.textContent('#campo'), 'João');
   await p.click('[data-acao=nome-ok]'); assert.match((await p.locator('.fim .senha').textContent())!, /^A001$/);
@@ -64,7 +64,7 @@ test('Pix: QR, confirmação sozinha, e desistir volta para as formas de pagamen
   const b = await subir({ MERCADOPAGO_URL: mp.url });
   try {
     const d = await b.loja('Café'); await d.ok('PUT', '/api/painel/pix', { token: 'APP_USR-1234567890123456' }); await d.ok('PATCH', '/api/painel/loja', { nomeCliente: 'nao', perguntarConsumo: false }); await d.ok('POST', '/api/painel/produtos', { nome: 'Café', preco: 600, codigo: '555' });
-    const t = await totem(d, b.base, { viewport: { width: 1280, height: 800 } }); const { p } = t; await bipar(p, '555'); await p.click('.lado [data-acao=fechar-pedido]'); await p.click('[data-acao=pagar][data-v=pix]'); await p.locator('.pix .qr svg').waitFor(); assert.match((await p.locator('#pix-tempo').textContent())!, /^$|Vale por mais [45]:/);
+    const t = await totem(d, b.base, { viewport: { width: 1280, height: 800 } }); const { p } = t; await bipar(p, '555'); await p.click('#fecho [data-acao=fechar-pedido]'); await p.click('[data-acao=pagar][data-v=pix]'); await p.locator('.pix .qr svg').waitFor(); assert.match((await p.locator('#pix-tempo').textContent())!, /^$|Vale por mais [45]:/);
     await assentar(p); const qr = await readBarcodes(new Uint8Array(await p.screenshot()), { formats: ['QRCode'] }); assert.match(qr[0].text, /^000201pix-/);
     await p.click('text=Cancelar o Pix'); await p.locator('text=Como você quer pagar?').waitFor(); assert.equal(cob.get('1').status, 'cancelled');
     await p.click('[data-acao=pagar][data-v=pix]'); await p.locator('.pix .qr svg').waitFor(); cob.get('2').status = 'approved'; await p.locator('.fim:has-text("Pago!")').waitFor(); assert.deepEqual((await pedidos(d)).map((x) => x.estado).sort(), ['cancelado', 'confirmado']); assert.deepEqual(t.erros, []); await t.ctx.close();
@@ -83,6 +83,19 @@ test('painel: criar loja, produto com adicional, vincular pelo código, receber 
     assert.deepEqual(erros, []); assert.deepEqual(t.erros, []); await t.ctx.close();
   } finally { await ctx.close(); await b.fim(); }
 });
+test('toque duplo não pula etapa, não fecha o produto e não manda o pedido sem conferir', async () => {
+  const dono = await a.loja('Dupla'); await dono.ok('PATCH', '/api/painel/loja', { nomeCliente: 'nao', perguntarConsumo: false }); const gr = (nome: string, min: number) => ({ nome, min, max: 1, opcoes: [1, 2].map((n) => ({ nome: `${nome} ${n}`, preco: 100 })) });
+  await dono.ok('POST', '/api/painel/produtos', { nome: 'Xis', preco: 2000, adicionais: [gr('Ponto', 1), gr('Molho', 0), gr('Extra', 0)] });
+  for (const viewport of [{ width: 1080, height: 1920 }, { width: 390, height: 844 }]) {
+    const t = await totem(dono, a.base, { viewport }); const { p } = t; const etapa = () => p.locator('.pergunta').evaluate((e) => e.firstChild!.textContent!.trim());
+    const duplo = async (q: string) => { await p.waitForTimeout(700); const b = (await p.locator(q).last().boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2; await p.mouse.click(x, y); await p.waitForTimeout(280); await p.mouse.click(x, y); await p.waitForTimeout(400); };
+    await p.click('.tocar'); await p.click('.cartao:has-text("Xis")'); await p.click('[data-acao=proximo]'); await p.locator('#recado:has-text("Escolha: Ponto")').waitFor(); await p.click('.opcoes >> text=Ponto 1'); await p.locator('#recado').waitFor({ state: 'hidden', timeout: 1500 }); /* o aviso já resolvido sai */
+    await duplo('[data-acao=proximo]'); assert.equal(await etapa(), 'Molho'); await duplo('[data-acao=proximo]'); assert.equal(await etapa(), 'Extra'); assert.ok(await p.locator('#folha').isVisible());
+    await duplo('[data-acao=etapa-antes]'); assert.equal(await etapa(), 'Molho'); await duplo('[data-acao=etapa-antes]'); assert.equal(await etapa(), 'Ponto'); assert.equal(await p.locator('.opcoes [aria-pressed=true]').count(), 1);
+    await p.waitForTimeout(700); await p.click('[data-acao=proximo]'); await p.waitForTimeout(700); await p.click('[data-acao=proximo]'); await p.waitForTimeout(700); await p.click('[data-acao=colocar]'); await p.locator('.ver').waitFor(); const antes = (await pedidos(dono)).length;
+    await duplo('#fecho [data-acao=fechar-pedido]'); assert.equal(await p.locator('dialog[data-tipo=sacola]').isVisible(), true, 'para na conferência'); assert.equal((await pedidos(dono)).length, antes); assert.deepEqual(t.erros, []); await t.ctx.close();
+  }
+});
 test('nada fica fora da tela em pé, deitado, celular, letras grandes e modo baixo', async () => {
   const dono = await padaria();
   for (const [w, h] of [[1080, 1920], [768, 1024], [1366, 768], [1920, 1080], [360, 640], [844, 390]]) {
@@ -90,7 +103,7 @@ test('nada fica fora da tela em pé, deitado, celular, letras grandes e modo bai
     const conferir = async (onde: string) => { await assentar(p); const fora = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>(document.querySelector('dialog[open]') ? 'dialog[open] button' : 'button')].filter((b) => !b.closest('.categorias, [inert]')).map((b) => ({ r: b.getBoundingClientRect(), t: b.textContent })).filter((x) => x.r.width && (x.r.right > innerWidth + 1 || x.r.left < -1)).map((x) => x.t)); assert.deepEqual(fora, [], `${w}x${h} ${onde}`); };
     await conferir('início'); await p.click('.tocar'); await conferir('consumo'); await p.click('text=Para levar'); await p.click('[data-acao=acesso]'); for (const x of ['alcance', 'contraste', 'letra']) { const b = p.locator(`dialog [data-acao=${x}]`); if (await b.isVisible()) await b.click(); else assert.equal(x, 'alcance', 'só a tela baixa some, e só onde tudo já está ao alcance'); } await conferir('acessibilidade'); await p.click('dialog [data-acao=fechar-folha]'); await conferir('cardápio');
     if (h > 950 && h > w) assert.ok((await p.locator('.cartao').first().boundingBox())!.y > h * (h >= 1200 ? .38 : .28), 'tudo que se toca fica embaixo');
-    await p.click('.cartao:has-text("Xis")'); await conferir('produto'); await p.click('.opcoes >> text=Ao ponto'); await p.click('[data-acao=colocar]'); if (await p.locator('.ver').isVisible()) await p.click('.ver'); await conferir('sacola'); await p.locator('[data-acao=fechar-pedido]:visible').click(); await conferir('nome'); await p.click('[data-acao=nome-ok]'); await p.locator('.fim .senha').waitFor(); assert.deepEqual(t.erros, []); await t.ctx.close();
+    await p.click('.cartao:has-text("Xis")'); await conferir('produto'); await p.click('.opcoes >> text=Ao ponto'); await p.click('[data-acao=proximo]'); await conferir('segunda etapa'); await p.click('[data-acao=colocar]'); if (await p.locator('.ver').isVisible()) await p.click('.ver'); await conferir('sacola'); await p.locator('[data-acao=fechar-pedido]:visible').last().click(); await conferir('nome'); await p.click('[data-acao=nome-ok]'); await p.locator('.fim .senha').waitFor(); assert.deepEqual(t.erros, []); await t.ctx.close();
   }
 });
 });

@@ -65,5 +65,5 @@ export function paleta(cor) {
 }
 export function aplicarCor(cor) {
   const p = paleta(cor); const e = document.documentElement.style;
-  e.setProperty('--cor', p.cor); e.setProperty('--sobre-cor', p.sobre); e.setProperty('--cor-noite', p.noite); e.setProperty('--sobre-noite', p.sobreNoite); e.setProperty('--cor-texto', p.texto); e.setProperty('--forte', p.forte); e.setProperty('--brilho', p.brilho); e.setProperty('--suave', p.suave);
+  e.setProperty('--cor', p.cor); e.setProperty('--sobre-cor', p.sobre); e.setProperty('--miudo', contraste('#ffffff', p.cor) >= 4.5 ? '#ffffff' : NOITE); e.setProperty('--cor-noite', p.noite); e.setProperty('--sobre-noite', p.sobreNoite); e.setProperty('--cor-texto', p.texto); e.setProperty('--forte', p.forte); e.setProperty('--brilho', p.brilho); e.setProperty('--suave', p.suave);
 }

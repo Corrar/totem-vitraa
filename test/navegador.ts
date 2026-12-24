@@ -20,5 +20,5 @@ export async function totem(quem: Cliente, base = a.base, opcoes = {}, imprime =
   await quem.ok('POST', '/api/painel/aparelhos', { codigo, nome: 'Entrada', imprime }); await t.p.locator('.tocar').waitFor(); return t;
 }
 /** Espera a troca de tela, ou a folha, terminar de se mexer: para medir lugar e cor, e não o meio do caminho. */
-export const assentar = (p: Page) => p.evaluate(() => { const e = document.querySelector('dialog[open]') ?? document.querySelector('#palco > section'); return Promise.allSettled([...(e?.getAnimations() ?? []), ...[...document.querySelectorAll('.fantasma')].flatMap((x) => x.getAnimations({ subtree: true }))].filter((x) => x.effect?.getTiming().iterations !== Infinity).map((x) => x.finished)).then(() => 0); });
+export const assentar = (p: Page) => p.evaluate(() => { const e = document.querySelector('dialog[open]') ?? document.querySelector('#palco > section'); return Promise.allSettled([...(e?.getAnimations() ?? []), ...(document.querySelector('dialog[open] fieldset')?.getAnimations() ?? []), ...[...document.querySelectorAll('.fantasma')].flatMap((x) => x.getAnimations({ subtree: true }))].filter((x) => x.effect?.getTiming().iterations !== Infinity).map((x) => x.finished)).then(() => 0); });
 export const bipar = async (p: Page, codigo: string) => { await p.keyboard.type(codigo, { delay: 2 }); await p.keyboard.press('Enter'); };

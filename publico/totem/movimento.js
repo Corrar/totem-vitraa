@@ -105,9 +105,12 @@ export function fecharPara(folha, cartao) {
 // ── O item entrando na sacola ──
 /** A foto tocada, guardada antes de redesenhar. Fora da vista (folha rolada), quem solta o item é o próprio botão. */
 export function pegarFoto(e, senao) {
-  if (!e || calmo()) return null; const r = caixa(e), teto = senao ? caixa(e.closest('dialog') ?? e).y : 0;
-  if (!senao || r.y + r.h * .6 > teto) return { e, r, raio: parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0 };
-  const b = caixa(senao), l = b.h * 1.3; return { e, r: { x: b.x + b.w / 2 - l / 2, y: b.y + b.h / 2 - l / 2, w: l, h: l }, raio: l / 2 };
+  if (!e || calmo()) return null; const r = caixa(e), rola = e.closest('.vitrine, .miolo, .escolha, dialog'), q = rola ? caixa(rola) : { y: 0, h: innerHeight }, folha = e.closest('dialog');
+  // Só a parte que se vê se solta: o que a lista já escondeu não pode reaparecer por cima do topo da tela.
+  const teto = Math.max(q.y, folha ? caixa(folha).y : 0, rola?.matches('.vitrine') ? (rola.querySelector(':scope > h1')?.getBoundingClientRect().bottom ?? 0) : 0), chao = Math.min(q.y + q.h, innerHeight), y0 = Math.max(r.y, teto), y1 = Math.min(r.y + r.h, chao);
+  const texto = e.closest('.faixa-oferta')?.querySelector('.faixa-texto')?.getBoundingClientRect(), esq = texto ? Math.min(r.w * .6, Math.max(0, texto.right - r.x)) : 0;
+  if (y1 - y0 > r.h * .5) return { e, r, corte: [y0 - r.y, 0, r.y + r.h - y1, esq], raio: parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0, solta: Boolean(texto) };
+  const b = caixa(senao ?? e.closest('button') ?? e), l = Math.min(b.w, b.h, 90) * (senao ? 1.3 : 1), meio = senao ? b.y + b.h / 2 : Math.min(Math.max(b.y + b.h / 2, teto + l / 2), chao - l / 2); return { e, r: { x: b.x + b.w / 2 - l / 2, y: meio - l / 2, w: l, h: l }, corte: [0, 0, 0, 0], raio: l / 2 };
 }
 /** Tira do ar o que ainda voa: a tela para onde ia não é mais esta. */
 export function pousar() { for (const x of document.querySelectorAll('.voando, .mais-n, .sacola-viva')) x.remove(); }
@@ -122,11 +125,11 @@ function camada(classe) { const x = document.createElement('div'); x.className =
  */
 export function voar({ foto, alvo, bolsa, quantos, nova }) {
   if (calmo()) return; const linha = Boolean(alvo()?.closest('li')), mini = linha && Boolean(alvo().closest('.linha-foto')); let viva = null;
-  if (!alvo()) { document.querySelector('.sacola-viva')?.remove(); viva = camada('sacola-viva'); viva.append(bolsa); const lista = document.querySelector('#achados'), l = lista && caixa(lista), y = l ? l.y + l.h : document.querySelector('#palco .acoes')?.getBoundingClientRect().top ?? innerHeight; // na busca, embaixo dos achados: não cobre o teclado
-    viva.style.top = `${y - viva.offsetHeight * 1.25}px`; viva.style.left = `${(l ? l.x + l.w / 2 : innerWidth / 2) - viva.offsetWidth / 2}px`; viva.animate([{ opacity: 0, transform: 'translateY(60%) scale(.5)' }, { opacity: 1, offset: .5 }, { transform: 'none' }], { duration: 420, easing: curva('--mola-viva') }); }
+  if (!alvo()) { viva = document.querySelector('.sacola-viva'); const ja = Boolean(viva); if (ja) for (const x of viva.getAnimations()) x.cancel(); viva ??= camada('sacola-viva'); viva.replaceChildren(bolsa); const t = caixa(document.querySelector('.barra')); // em cima do nome da loja: não cobre produto, preço nem teclado
+    viva.style.fontSize = ''; viva.style.fontSize = `${Math.min(parseFloat(getComputedStyle(viva).fontSize), (t.h - 8) / 4.6)}px`; viva.style.top = `${Math.max(4, t.y + t.h - viva.offsetHeight - 4)}px`; viva.style.left = `${t.x + Math.max(8, t.w * .04)}px`; if (!ja) viva.animate([{ opacity: 0, transform: 'translateY(60%) scale(.5)' }, { opacity: 1, offset: .5 }, { transform: 'none' }], { duration: 420, easing: curva('--mola-viva') }); }
   const destino = () => (viva ? viva.firstElementChild : alvo());
   const chegou = () => {
-    const e = destino(); if (viva) { const x = viva; x.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(40%) scale(.7)' }], { duration: 260, delay: 520, easing: 'ease-in', fill: 'both' }).finished.then(() => x.remove(), () => {}); }
+    const e = destino(); if (viva && !document.querySelector('.voando')) { const x = viva; x.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(40%) scale(.7)' }], { duration: 260, delay: 520, easing: 'ease-in', fill: 'both' }).finished.then(() => x.remove(), () => {}); }
     if (!e?.isConnected) return; if (linha && !mini) return void e.animate([{ transform: 'translateX(.6em)', opacity: .3 }, { transform: 'none', opacity: 1 }], { duration: 460, easing: mola() });
     e.animate([{ transform: 'scale(.8)' }, { transform: `scale(${linha ? 1.12 : 1.4})`, offset: .35 }, { transform: 'none' }], { duration: 520, easing: 'ease-out' });
     if (linha) return; const r = lugarFinal(e), m = camada('mais-n'); m.textContent = `+${quantos}`; m.style.left = `${r.x + r.w}px`; m.style.top = `${r.y}px`;
@@ -139,12 +142,12 @@ export function voar({ foto, alvo, bolsa, quantos, nova }) {
   const jeito = { duration: Math.round(Math.min(860, 580 + Math.hypot(dx, dy) * .16)), fill: 'forwards' };
   // Três camadas: uma anda de lado, outra cai, outra encolhe. Ritmos diferentes é que fazem a curva.
   const f = camada('voando'), cai = document.createElement('div'), some = document.createElement('div'); Object.assign(f.style, { left: `${a.x}px`, top: `${a.y}px`, width: `${a.w}px`, height: `${a.h}px` }); f.append(cai); cai.append(some);
-  const peca = foto.e.isConnected ? foto.e.cloneNode(true) : foto.e; if (peca.matches('img')) { peca.decoding = 'sync'; peca.loading = 'eager'; } some.append(peca);
+  const peca = foto.e.isConnected ? foto.e.cloneNode(true) : foto.e; if (peca.matches('img')) { peca.decoding = 'sync'; peca.loading = 'eager'; } if (foto.solta) peca.style.background = 'none'; some.append(peca);
   const redondo = mini ? (parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0) / s : menor / 2, corte = `inset(${(a.h - menor) / 2}px ${(a.w - menor) / 2}px round ${redondo}px)`;
   if (nova && mini) e.animate([{ opacity: 0 }, { opacity: 0 }], { duration: jeito.duration * .92 });
   f.animate([{ transform: 'none' }, { transform: `translateX(${dx}px)` }], { ...jeito, easing: 'cubic-bezier(.35, 0, .5, 1)' });
   cai.animate([{ transform: 'none', easing: 'cubic-bezier(.2, .7, .4, 1)' }, { transform: `translateY(${-sobe}px)`, offset: .3, easing: 'cubic-bezier(.5, 0, .75, .7)' }, { transform: `translateY(${dy}px)` }], jeito);
-  some.animate([{ clipPath: `inset(0 round ${foto.raio}px)`, transform: 'none' }, { clipPath: corte, transform: `scale(${Math.max(s, .6)})`, offset: .32 }, { clipPath: corte, transform: `scale(${Math.max(s, Math.min(.42, 96 / menor))})`, offset: .8 }, { clipPath: corte, transform: `scale(${s})` }], { ...jeito, easing: 'ease-in-out' });
+  some.animate([{ clipPath: `inset(${foto.corte.map((x) => `${x}px`).join(' ')} round ${foto.raio}px)`, transform: 'none' }, { clipPath: corte, transform: `scale(${Math.max(s, .6)})`, offset: .32 }, { clipPath: corte, transform: `scale(${Math.max(s, Math.min(.42, 96 / menor))})`, offset: .8 }, { clipPath: corte, transform: `scale(${s})` }], { ...jeito, easing: 'ease-in-out' });
   const fim = f.animate([{ opacity: 1 }, { opacity: 1, offset: .9 }, { opacity: mini ? 1 : .2 }], jeito); fim.finished.then(() => { if (f.isConnected) { f.remove(); chegou(); } }, () => f.remove());
 }
 
@@ -155,7 +158,7 @@ function retrato(raizes) {
   raizes.forEach((raiz, n) => {
     for (const e of raiz.querySelectorAll('.tira li:not(.saindo), .grade > li')) x.linhas.set(`${n}/${chaveDe(e)}`, { e, n, topo: e.offsetTop, r: caixa(e) });
     for (const e of raiz.querySelectorAll('[aria-pressed][data-v]')) { const c = getComputedStyle(e), i = e.querySelector('i'), d = i && getComputedStyle(i); x.botoes.set(`${n}/${e.dataset.acao}/${e.dataset.v}`, { e, liga: e.getAttribute('aria-pressed'), cor: { backgroundColor: c.backgroundColor, borderColor: c.borderColor }, i, corDoI: d && { backgroundColor: d.backgroundColor, borderColor: d.borderColor } }); }
-    for (const [k, e] of [...raiz.querySelectorAll('.n, .linha-preco, .acoes .principal .preco, .quantos > span')].entries()) x.textos.set(`${n}/${chaveDe(e) || k}/${e.className}`, { e, texto: e.textContent, valor: Number(e.textContent.replace(/\D/g, '')) });
+    for (const [k, e] of [...raiz.querySelectorAll('.n, .linha-preco, .acoes .principal .preco, .quantos > b, .conta-opcoes')].entries()) x.textos.set(`${n}/${chaveDe(e) || k}/${e.className}`, { e, texto: e.textContent, valor: Number(e.textContent.replace(/\D/g, '')) });
   });
   return x;
 }
@@ -187,3 +190,6 @@ export function avancarPasso(passos, veio) {
 }
 /** Recado novo com outro ainda na tela: ele se mexe, para a pessoa notar que mudou. */
 export const pulsar = (e) => { if (!calmo()) e.animate([{ transform: 'scale(.94)' }, { transform: 'none' }], { duration: 420, easing: viva() }); };
+
+/** O que falta escolher balança de leve, para o olho achar. */
+export const chamarAtencao = (e) => { if (!calmo()) e?.animate([0, -8, 7, -5, 3, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 420, easing: 'ease-out' }); };
