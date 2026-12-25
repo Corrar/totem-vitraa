@@ -668,7 +668,7 @@ function telaCheia() {
 const acordado = () => navigator.wakeLock?.request('screen').catch(() => undefined);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { void acordado(); if (est) void carregar(true); } });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/totem/sw.js').catch((e) => console.warn('Sem modo sem internet:', e.message));
-if (!temGuarda) console.warn('Sem HTTPS, o totem não funciona sem internet.');
+if (!temGuarda && !globalThis.ENSAIO) console.warn('Sem HTTPS, o totem não funciona sem internet.');
 if (navigator.storage?.persist) void navigator.storage.persist();
 ligarVidro((x) => { mexeu(); ACOES.idioma(x); });
 void ErroApi; void carregar();
