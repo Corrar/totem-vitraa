@@ -41,9 +41,12 @@ Na primeira vez o terminal mostra o **código de instalação**. Abra `/painel/`
 
 1. **Produtos**: cadastre, importe uma planilha CSV (`Nome`, `Preço`, `Categoria`, `Código de barras`, `Descrição`)
    ou puxe do PDV.
-2. **Conexão com o PDV**: escolha uma das três formas abaixo.
-3. **Pix**: cole a chave de acesso do Mercado Pago. Sem isso, o totem só oferece pagar no caixa.
-4. **Aparelhos**: abra `/totem/` no aparelho e digite no painel os 6 números que aparecerem. Pronto.
+2. **Identidade visual**: logo, cor e fotos.
+3. **Aparelhos**: abra `/totem/` no aparelho e digite no painel os 6 números que aparecerem.
+4. **Pedido de teste**: faça um no totem e veja chegar no painel. Pronto.
+
+Se quiser: **Pix** (cole a chave de recebimento do Mercado Pago; sem isso, o totem só oferece pagar no caixa) e
+**Conexão com o PDV** (uma das três formas abaixo). A tela de Pedidos mostra o que falta até a loja vender.
 
 Com Docker: `docker build -t totem .` e `docker run -p 3500:3500 -v totem-dados:/dados totem`.
 

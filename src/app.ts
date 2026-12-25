@@ -58,11 +58,15 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
     if (!s) throw new Erro(401, 'ENTRE', 'Entre com o e-mail e a senha da loja.');
     return lojas.obter(s.loja_id);
   };
+  /** O totem dá sinal a cada minuto, no máximo: mais que isso em silêncio, está desligado. */
+  const ligado = (visto: number | null, agora: number) => (visto ?? 0) > agora - 100_000;
   const aparelhoDe = (c: Contexto, tipo: 'totem' | 'senhas' = 'totem'): Aparelho => {
     const t = c.cookie(COOKIE[tipo]);
     const a = t ? (db.prepare('SELECT id, loja_id, nome, letra, imprime, visto_em FROM aparelhos WHERE token = ? AND tipo = ? AND revogado_em IS NULL').get(resumo(t), tipo) as unknown as (Aparelho & { visto_em: number | null }) | undefined) : undefined;
     if (!a) throw new Erro(401, 'SEM_VINCULO', 'Este aparelho não está vinculado a uma loja.');
-    if ((a.visto_em ?? 0) < Date.now() - 30_000) db.prepare('UPDATE aparelhos SET visto_em = ? WHERE id = ?').run(Date.now(), a.id);
+    const agora = Date.now(); if ((a.visto_em ?? 0) < agora - 30_000) db.prepare('UPDATE aparelhos SET visto_em = ? WHERE id = ?').run(agora, a.id);
+    // Ligou agora, ou voltou: o painel aberto fica sabendo sem recarregar.
+    if (!ligado(a.visto_em, agora)) eventos.avisar(`loja:${a.loja_id}`, 'loja');
     return a;
   };
   const abrirSessao = (c: Contexto, loja: string) => {
@@ -77,7 +81,7 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
   rotas.em('POST', '/api/painel/cadastro', async (c) => {
     limites.cadastro.usar(c.ip);
     const b = await c.corpo();
-    if (!iguais(texto(b.codigoInstalacao, 'Código de instalação', 200), cfg.codigoInstalacao)) throw new Erro(403, 'CODIGO_ERRADO', 'O código de instalação não confere. Ele aparece no terminal do servidor e no arquivo dados/codigo-instalacao.');
+    if (!iguais(texto(b.codigoInstalacao, 'Código de instalação', 200), cfg.codigoInstalacao)) throw new Erro(403, 'CODIGO_ERRADO', 'O código de instalação não confere. Confira com quem instalou o sistema.');
     const nome = texto(b.nome, 'Nome da loja', 60); const email = texto(b.email, 'E-mail', 200).toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw invalido('E-mail inválido.');
     const senha = await cifrarSenha(texto(b.senha, 'Senha', 200, 10));
@@ -163,10 +167,21 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
 
   painel('PUT', '/conector', async (c, l) => { limites.testar.usar(l.id); const b = await c.corpo(); const s = await lojas.trocarConector(l, lojas.lerConector(l, b)); return { sincronia: s }; });
   painel('POST', '/conector/sincronizar', async (_c, l) => { limites.testar.usar(l.id); const s = await lojas.sincronizar(l.id); if (s.erro) throw new Erro(422, 'PDV_NAO_RESPONDEU', s.erro); return { sincronia: s }; });
-  painel('PUT', '/pix', async (c, l) => { limites.testar.usar(l.id); const t = texto((await c.corpo()).token, 'Access Token', 300, 20); if (!/^[\x21-\x7e]+$/.test(t)) throw invalido('Access Token inválido.'); await lojas.conectarPix(l, t); return { ok: true }; });
+  painel('PUT', '/pix', async (c, l) => { limites.testar.usar(l.id); const t = texto((await c.corpo()).token, 'Chave de recebimento', 300, 20); if (!/^[\x21-\x7e]+$/.test(t)) throw invalido('Essa chave não serve: copie de novo, sem espaços no meio.'); await lojas.conectarPix(l, t); return { ok: true }; });
   painel('DELETE', '/pix', async (_c, l) => { await lojas.desconectarPix(l); return { ok: true }; });
 
-  painel('GET', '/aparelhos', (_c, l) => ({ aparelhos: db.prepare('SELECT id, nome, letra, imprime, tipo, visto_em AS vistoEm, criado_em AS criadoEm FROM aparelhos WHERE loja_id = ? AND revogado_em IS NULL ORDER BY letra').all(l.id), agora: Date.now() }));
+  painel('GET', '/aparelhos', (_c, l) => {
+    const agora = Date.now(), as = db.prepare('SELECT id, nome, letra, imprime, tipo, visto_em AS vistoEm, criado_em AS criadoEm FROM aparelhos WHERE loja_id = ? AND revogado_em IS NULL ORDER BY letra').all(l.id) as { vistoEm: number | null }[];
+    return { aparelhos: as.map((a) => ({ ...a, ligado: ligado(a.vistoEm, agora) })), agora };
+  });
+  /** Até onde a loja nova já andou. */
+  painel('GET', '/comeco', (_c, l) => {
+    const conta = (sql: string) => (db.prepare(`SELECT count(*) AS n FROM ${sql}`).get(l.id) as { n: number }).n;
+    return {
+      produtos: conta('produtos WHERE loja_id = ? AND ativo = 1'), aparelhos: conta(`aparelhos WHERE loja_id = ? AND tipo = 'totem' AND revogado_em IS NULL`), pedidos: conta('(SELECT 1 FROM pedidos WHERE loja_id = ? LIMIT 1)') > 0,
+      identidade: (['cor', 'logo', 'capa', 'fundo', 'letra', 'cantos'] as const).some((k) => l.config[k] !== CONFIG_PADRAO[k]),
+    };
+  });
   painel('POST', '/aparelhos', async (c, l) => {
     limites.vincular.usar(l.id);
     const b = await c.corpo(); const codigo = texto(b.codigo, 'Código', 20).replace(/\D/g, ''); const nome = texto(b.nome, 'Nome do aparelho', 40); const imprime = b.imprime === undefined ? false : logico(b.imprime, 'Imprime');

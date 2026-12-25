@@ -1,15 +1,28 @@
 // Peças que todas as páginas do painel usam.
-import { $, html, pintar } from '/comum/util.js';
+import { $, bruto, html, pintar } from '/comum/util.js';
 export { emCentavos } from '/comum/util.js';
 
 export const janela = $('#janela'); const recado = $('#recado');
 let aoSair = () => undefined; export const quandoSair = (f) => { aoSair = f; };
 let tRecado;
-export const avisar = (m) => { recado.textContent = m; recado.hidden = false; clearTimeout(tRecado); tRecado = setTimeout(() => { recado.hidden = true; }, 6000); };
+// Em `popover`, o recado fica por cima até da janela aberta: antes, o erro de uma foto saía atrás dela.
+if ('popover' in recado) recado.popover = 'manual';
+export const calar = () => { clearTimeout(tRecado); if (recado.hidden) return; if (recado.popover) recado.hidePopover(); recado.hidden = true; };
+/** `acao` é { texto, fazer }: um botão no próprio recado, quase sempre "Desfazer". */
+export function avisar(m, acao) {
+  calar(); pintar(recado, html`<span>${m}</span>${acao ? html`<button type="button">${acao.texto}</button>` : ''}`); recado.hidden = false; if (recado.popover) recado.showPopover();
+  if (acao) $('button', recado).onclick = () => { calar(); acao.fazer(); };
+  // Não some debaixo do dedo nem do cursor de quem vai tocar em Desfazer. Frase comprida ganha tempo de leitura.
+  const some = () => { if (recado.contains(document.activeElement) || (matchMedia('(hover: hover)').matches && recado.matches(':hover'))) tRecado = setTimeout(some, 1500); else calar(); };
+  tRecado = setTimeout(some, acao ? 8000 : Math.max(3500, m.length * 55));
+}
+// O recado é do que acabou de acontecer: numa página nova, ou com outro envio a caminho, ele só tapa.
+addEventListener('hashchange', calar); document.addEventListener('submit', calar, true);
+export const icone = (tracos) => html`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${bruto(tracos)}</svg>`;
 export const emReais = (c) => (c / 100).toFixed(2).replace('.', ',');
 export const hora = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 export const quando = (ms) => (ms ? new Date(ms).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca');
-export const campo = (rotulo, nome, valor = '', x = {}) => html`<label>${rotulo}${x.ajuda ? html`<small>${x.ajuda}</small>` : ''}<input name="${nome}" type="${x.tipo ?? 'text'}" value="${valor ?? ''}" placeholder="${x.dica ?? ''}" autocomplete="${x.auto ?? 'off'}" ${x.obrigatorio ? 'required' : ''} ${x.min ? html`min="${x.min}"` : ''} ${x.max ? html`max="${x.max}"` : ''}></label>`;
+export const campo = (rotulo, nome, valor = '', x = {}) => html`<label>${rotulo}${x.ajuda ? html`<small>${x.ajuda}</small>` : ''}<input name="${nome}" type="${x.tipo ?? 'text'}" value="${valor ?? ''}" placeholder="${x.dica ?? ''}" autocomplete="${x.auto ?? 'off'}" ${x.obrigatorio ? 'required' : ''} ${x.min ? html`min="${x.min}"` : ''} ${x.max ? html`max="${x.max}"` : ''} ${x.modo ? html`inputmode="${x.modo}"` : ''}></label>`;
 export const marca = (rotulo, nome, ligado) => html`<label class="marca"><input type="checkbox" name="${nome}" ${ligado ? 'checked' : ''}>${rotulo}</label>`;
 export const lista = (rotulo, nome, valor, opcoes, ajuda) => html`<label>${rotulo}${ajuda ? html`<small>${ajuda}</small>` : ''}<select name="${nome}">${opcoes.map(([v, t]) => html`<option value="${v}" ${String(v) === String(valor ?? '') ? 'selected' : ''}>${t}</option>`)}</select></label>`;
 
@@ -17,14 +30,17 @@ export const lista = (rotulo, nome, valor, opcoes, ajuda) => html`<label>${rotul
 export function formulario(f, enviar) {
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); const b = e.submitter ?? $('button:not([type=button])', f); f.querySelector('.falha')?.remove(); if (b) b.disabled = true;
-    try { await enviar(Object.fromEntries(new FormData(f)), f, b); } catch (erro) { const p = document.createElement('p'); p.className = 'falha'; p.setAttribute('role', 'alert'); p.textContent = erro.message; f.append(p); p.scrollIntoView({ block: 'nearest' }); if (erro.status === 401) aoSair(); } finally { if (b) b.disabled = false; }
+    try { await enviar(Object.fromEntries(new FormData(f)), f, b); } catch (erro) { calar(); const p = document.createElement('p'); p.className = 'falha'; p.setAttribute('role', 'alert'); p.textContent = erro.message; f.append(p); p.scrollIntoView({ block: 'nearest' }); if (erro.status === 401) aoSair(); } finally { if (b) b.disabled = false; }
   });
 }
-export function abrir(m) { pintar(janela, m); if (!janela.open) janela.showModal(); return janela; }
+/** `jeito`, no celular: vazio enche a tela; 'pergunta' e 'folha' sobem de baixo, para o que é curto. */
+export function abrir(m, jeito = '') { calar(); janela.dataset.jeito = jeito; pintar(janela, m); janela.setAttribute('aria-label', $('h2', janela)?.textContent ?? ''); if (!janela.open) janela.showModal(); return janela; }
 export const fechar = () => janela.open && janela.close();
 /** Pergunta de confirmação; resolve com true ou false. */
-export function confirmar(titulo, texto, acao) { return new Promise((ok) => { abrir(html`<h2>${titulo}</h2><p class="nota">${texto}</p><p class="fila"><button class="b p" data-ok>${acao}</button><button class="b" data-fechar>Voltar</button></p>`); $('[data-ok]', janela).onclick = () => { ok(true); fechar(); }; janela.addEventListener('close', () => ok(false), { once: true }); }); }
+export function confirmar(titulo, texto, acao) { return new Promise((ok) => { abrir(html`<h2>${titulo}</h2><p class="nota">${texto}</p><p class="fila"><button class="b p" data-ok>${acao}</button><button class="b" data-fechar>Voltar</button></p>`, 'pergunta'); $('[data-ok]', janela).onclick = () => { ok(true); fechar(); }; janela.addEventListener('close', () => ok(false), { once: true }); }); }
 janela.addEventListener('click', (e) => { if (e.target.closest('[data-fechar]')) fechar(); });
+// O "voltar" do celular troca de página: a janela da página anterior não pode ficar por cima da nova.
+addEventListener('hashchange', fechar);
 
 // ── Horários: dias da semana e de que hora a que hora ──
 const DIAS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'], NOMES = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
