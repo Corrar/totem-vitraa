@@ -120,7 +120,7 @@ const folhaCancelar = () => html`${dito()}<div class="folha-corpo"><h2 id="folha
 
 // ── Peças das telas: título com uma instrução, o miolo, e as ações sempre no mesmo lugar ──
 const titulo = (h, guia) => html`<header class="titulo"><h1>${realce(h)}</h1>${guia ? html`<p class="guia">${guia}</p>` : ''}</header>`;
-const voltar = (acao, texto = t('Voltar')) => html`<button type="button" class="segundo volta" data-acao="${acao}">${icone('volta')}${texto}</button>`;
+const voltar = (acao, texto = t('Voltar')) => html`<button type="button" class="segundo volta" data-acao="${acao}">${icone('volta')}<span>${texto}</span></button>`;
 const seguinte = (acao, texto) => html`<button type="button" class="principal" data-acao="${acao}"><span>${texto}</span>${icone('seta')}</button>`;
 const grande = (acao, x, desenho, nome, nota, classe = '') => html`<button type="button" class="grande ${classe}" data-acao="${acao}" data-v="${x}">${traco(desenho)}<span class="grande-nome"><b>${nome}</b>${nota ? html`<small>${nota}</small>` : ''}</span></button>`;
 /** Comida de verdade da loja, uma de cada seção, para compor a bandeja e a sacola. Com menos de duas recortadas, ficam os traços. */
@@ -132,7 +132,7 @@ const demora = () => (est.loja.espera && conectado ? html`<p class="texto demora
 const vazioOu = (texto, exemplo) => texto || html`<span>${exemplo}</span>`;
 const digita = (h, guia, campo, teclado, acoes, meio = '') => html`<section class="tela digita">${titulo(h, guia)}<div class="miolo"><p class="campo" id="campo" aria-live="polite">${campo}</p>${meio}</div>${teclado}<div class="acoes">${acoes}</div></section>`;
 // O destaque da tela inicial: ofertas da hora primeiro, depois os destaques e os mais pedidos.
-const chamarizes = (quantos = 5) => { const peso = (p) => (p.promocao ? 0 : p.destaque ? 1 : est.populares?.includes(p.id) ? 2 : 3); return est.produtos.filter((p) => p.disponivel && p.preco > 0).sort((a, b) => peso(a) - peso(b)).slice(0, quantos); };
+const chamarizes = (quantos = 5) => { const peso = (p) => (p.promocao ? 0 : p.destaque ? 1 : est.populares?.includes(p.id) ? 2 : 3); return est.produtos.filter((p) => p.disponivel && p.preco + aPartir(p).menos > 0).sort((a, b) => peso(a) - peso(b)).slice(0, quantos); };
 /** A frase é da loja, com até 60 letras: quanto maior a frase (ou a palavra mais comprida), menor a letra. De 10 (cheia) a 4. */
 const tamanhoDaFrase = (f) => Math.max(4, Math.floor(10 * Math.min(1, Math.sqrt(20 / f.length), (est.loja.letra === 'moderna' ? 10 : 8.4) / Math.max(...f.split(/\s+/).map((x) => x.length)))));
 /** O que gira na tela inicial: a foto da loja, se ela mandou uma, e depois os produtos. */
@@ -144,7 +144,7 @@ const rosto = (p) => (p.imagem ? html`<img class="${solta(p.imagem)}" src="${p.i
 const jeitoDaFoto = (p) => (!p.imagem ? '' : solta(p.imagem) ? 'com-recorte' : 'com-foto');
 /** Em cima da foto, uma placa de vidro; do lado da comida recortada, uma etiqueta de preço torta, de cartaz. */
 const etiqueta = (p) => (solta(p.imagem) ? html`<span class="etiqueta cartaz ${p.preco >= 10_000 || p.precoCheio >= 10_000 ? 'larga' : ''}">${dizeres(p)}</span>` : html`<span class="etiqueta vidro ${p.capa ? 'muda' : ''}" data-ilha="placa">${dizeres(p)}</span>`);
-const dizeres = (p) => p.capa ? html`<span class="dizeres"></span>` : html`<span class="dizeres"><em>${p.nome}</em>${p.precoCheio ? html`<s>${reais(p.precoCheio + aPartir(p).menos)}</s>` : ''}${preco(p.preco + aPartir(p).menos)}</span>`;
+const dizeres = (p) => p.capa ? html`<span class="dizeres"></span>` : html`<span class="dizeres"><em>${p.nome}</em>${p.precoCheio ? html`<s>${reais(p.precoCheio + aPartir(p).menos)}</s>` : ''}${aPartir(p).varia ? html`<small class="desde">${t('a partir de')}</small>` : ''}${preco(p.preco + aPartir(p).menos)}</span>`;
 const heroi = () => { const ps = naEntrada(); if (!ps.length) return html`<span class="disco">${figura(est.loja.modo === 'varejo' ? 'sacola' : 'burger')}</span>`; const p = ps[vezDo % ps.length];
   return html`<span class="disco ${jeitoDaFoto(p)}">${rosto(p)}</span>${etiqueta(p)}${ps.length > 1 ? html`<span class="pontos vidro-escuro">${ps.map((_, i) => html`<i class="${i === vezDo % ps.length ? 'este' : ''}"><b></b></i>`)}</span>` : ''}`; };
 /** A etiqueta é outra a cada vez, mas a placa de vidro é a mesma: `acender` a leva para a nova. */
@@ -238,11 +238,11 @@ function temMais() { const x = $('#vitrine'), b = $('.descer'); if (x && b) { co
   // Nas outras áreas que rolam, a borda de baixo esmaece enquanto houver o que ver.
   for (const e of document.querySelectorAll('.miolo, .tira .rola, .escolha, .folha-corpo, .achados, .categorias')) e.toggleAttribute('data-mais', e.scrollHeight - e.scrollTop - e.clientHeight > 12);
   // Ninguém paga sem saber que há mais itens embaixo.
-  const r = $('.rola', folha), d = $('.descer-pedido', folha); if (r && d) { const fim = r.getBoundingClientRect().bottom - 30, n = [...r.querySelectorAll('.itens > li')].filter((li) => li.getBoundingClientRect().bottom > fim + 12).length; d.hidden = !n || r.scrollHeight - r.scrollTop - r.clientHeight < 12; $('span', d).textContent = n === 1 ? t('Mais 1 item abaixo') : t('Mais {n} itens abaixo', { n }); } }
+  const r = $('.rola', folha), d = $('.descer-pedido', folha); if (r && d) { const fim = r.getBoundingClientRect().bottom - 30, n = [...r.querySelectorAll('.itens > li')].filter((li) => (li.querySelector('.passo') ?? li).getBoundingClientRect().bottom > fim + 32).length; d.hidden = !n || r.scrollHeight - r.scrollTop - r.clientHeight < 12; $('span', d).textContent = n === 1 ? t('Mais 1 item abaixo') : t('Mais {n} itens abaixo', { n }); } }
 if ('ResizeObserver' in window) { const olho = new ResizeObserver(temMais); new MutationObserver(() => { olho.disconnect(); for (const e of [$('#vitrine'), ...document.querySelectorAll('#vitrine > *')]) if (e) olho.observe(e); }).observe(palco, { childList: true, subtree: true }); new MutationObserver(temMais).observe(folha, { childList: true, attributes: true, attributeFilter: ['open'] }); }
 for (const e of [palco, folha]) e.addEventListener('scroll', temMais, { capture: true, passive: true }); addEventListener('resize', temMais);
 function vitrine() {
-  const c = secaoAtual(), velho = trocando(), troca = velho ? html`<div class="trocando"><p>${t('Escolha o que entra no lugar de {x}', { x: curto(produto(velho.produtoId).nome) })}</p><button type="button" class="segundo" data-acao="nao-trocar">${t('Deixar como está')}</button></div>` : ''; if (!c) return html`<p class="vazio">${t('Ainda não há produtos aqui.')}</p>`;
+  const c = secaoAtual(), velho = trocando(), troca = velho ? html`<div class="trocando"><p tabindex="-1">${t('Escolha o que entra no lugar de {x}', { x: curto(produto(velho.produtoId).nome) })}</p><button type="button" class="segundo" data-acao="nao-trocar">${t('Deixar como está')}</button></div>` : ''; if (!c) return html`<p class="vazio">${t('Ainda não há produtos aqui.')}</p>`;
   if (c.id === 'destaques') return html`${troca}${casa()}`;
   const ps = daSecao(c.id);
   return html`${troca}<h1 tabindex="-1">${c.nome}</h1><ul class="grade">${ps.slice(0, v.limite).map(cartao)}</ul>${ps.length > v.limite ? html`<button type="button" class="segundo mais" data-acao="mais">${t('Mostrar mais')}</button>` : ''}`;
@@ -295,12 +295,15 @@ const naSacola = (id) => v.itens.filter((i) => i.produtoId === id).reduce((s, i)
 /** Avisa na hora, e não só na de pagar, quando pedem mais do que resta. */
 function cabe(id, mais) { const p = produto(id); if (p.estoque === undefined || naSacola(id) + mais <= p.estoque) return true; avisar(t('Só restam {n} de {x}.', { n: p.estoque, x: p.nome })); return false; }
 const chaveDe = (i) => i.produtoId + '|' + [...i.opcoes].sort().join() + '|' + (i.obs ?? '');
-function por(produtoId, opcoes, quantidade) {
+/** 99 é o que cabe numa linha: melhor avisar do que cortar calado e dizer que entrou. */
+const passa = (n) => { if (n <= 99) return false; avisar(t('São no máximo 99 de cada item.')); return true; };
+function por(produtoId, opcoes, quantidade, primeiro = !v.itens.length) {
   if (!cabe(produtoId, quantidade)) return false;
-  if (!v.itens.length) contar('colocou');
-  v.recusados?.delete(produtoId); const novo = { n: ++serie, produtoId, opcoes, quantidade };
+  const novo = { n: ++serie, produtoId, opcoes, quantidade };
   const igual = v.itens.find((i) => chaveDe(i) === chaveDe(novo));
-  if (igual) igual.quantidade = Math.min(99, igual.quantidade + quantidade); else if (v.itens.length >= 60) { avisar(t('A sacola está cheia. Finalize este pedido e faça outro.')); return false; } else v.itens.push(novo);
+  if (igual ? passa(igual.quantidade + quantidade) : v.itens.length >= 60) { if (!igual) avisar(t('A sacola está cheia. Finalize este pedido e faça outro.')); return false; }
+  if (igual) igual.quantidade += quantidade; else v.itens.push(novo);
+  if (primeiro) contar('colocou'); v.recusados?.delete(produtoId);
   if (v.sugeridos?.includes(produtoId) && !v.aceitou) { v.aceitou = true; contar('sugestao_aceita'); }
   recente = produtoId; mudouSacola(); return igual ?? novo;
 }
@@ -327,11 +330,14 @@ function abrirProduto(p, b) {
   abrirFolha('produto', folhaProduto()); folha.scrollTop = 0;
 }
 /** Trocar um item por outro: o escolhido entra no lugar do que sai, na mesma linha e na mesma quantidade. */
-const trocando = () => (v.trocando ? deLinha(v.trocando) : null);
+const trocando = () => (v.trocando && ['cardapio', 'busca'].includes(tela) ? deLinha(v.trocando) : null);
+/** Quem abre a sacola ou vai pagar desistiu da troca: dali em diante, tocar num produto soma. */
+const largarTroca = () => { if (!v.trocando) return; v.trocando = null; if (tela === 'cardapio') refazer(); };
 function porNoLugar(p, opcoes, quantidade) {
   const velho = trocando(); v.trocando = null; if (velho.produtoId === p.id && !opcoes.length) { mudouSacola(); return verPedido(velho.n); }
-  const lugar = v.itens.indexOf(velho), i = por(p.id, opcoes, quantidade); if (!i) { v.trocando = velho.n; return; }
-  v.itens = v.itens.filter((x) => x !== velho); if (v.itens.indexOf(i) >= lugar) v.itens.splice(lugar, 0, ...v.itens.splice(v.itens.indexOf(i), 1));
+  // O que sai libera o lugar antes: com a sacola cheia ou o estoque no fim, trocar continua cabendo.
+  const antes = v.itens, lugar = antes.indexOf(velho); v.itens = antes.filter((x) => x !== velho); const i = por(p.id, opcoes, quantidade, false); if (!i) { v.itens = antes; v.trocando = velho.n; return; }
+  (v.recusados ??= new Set()).add(velho.produtoId); v.recusados.delete(p.id); if (v.itens.indexOf(i) >= lugar) v.itens.splice(lugar, 0, ...v.itens.splice(v.itens.indexOf(i), 1));
   mudouSacola(); verPedido(i.n); avisar(t('{x} no lugar de {y}', { x: curto(p.nome), y: curto(produto(velho.produtoId).nome) }), 2600, true);
 }
 /** Volta para onde o pedido se confere: a folha ou, se a sacola está do lado, o próprio cardápio. A linha que mudou pisca. */
@@ -342,28 +348,32 @@ function verPedido(n) {
 /** Guarda o que foi trocado num item que já estava na sacola. */
 function trocarItem() {
   const { linha: n, p, opcoes, quantidade } = escolha; let i = deLinha(n); if (!i) return fecharFolha();
+  const vai = soUm() ? 1 : quantidade, par = v.itens.find((x) => x !== i && chaveDe(x) === chaveDe({ ...i, opcoes: [...opcoes] })); if (par && passa(par.quantidade + vai)) return;
   // De dois iguais, só um muda: ele sai da linha e ganha a dele, logo embaixo.
   if (soUm()) { if (v.itens.length >= 60) return avisar(t('A sacola está cheia. Finalize este pedido e faça outro.')); i.quantidade--; const novo = { ...i, n: ++serie, opcoes: [...opcoes], quantidade: 1 }; v.itens.splice(v.itens.indexOf(i) + 1, 0, novo); i = novo; }
   else { if (quantidade > i.quantidade && !cabe(p.id, quantidade - i.quantidade)) return; i.opcoes = [...opcoes]; i.quantidade = quantidade; }
-  const igual = v.itens.find((x) => x !== i && chaveDe(x) === chaveDe(i)); if (igual) { igual.quantidade = Math.min(99, igual.quantidade + i.quantidade); v.itens = v.itens.filter((x) => x !== i); }
-  mudouSacola(); verPedido((igual ?? i).n);
+  i = juntar(i); mudouSacola(); verPedido(i.n);
 }
+/** Duas linhas que ficaram iguais viram uma só. */
+function juntar(i) { const igual = v.itens.find((x) => x !== i && chaveDe(x) === chaveDe(i)); if (!igual || igual.quantidade + i.quantidade > 99) return i; igual.quantidade += i.quantidade; v.itens = v.itens.filter((x) => x !== i); return igual; }
 /** Mudando uma linha com mais de um: quantos são, e se é para mudar só um deles (é o que se quer quase sempre). */
 const quantosIguais = () => (escolha.linha ? deLinha(escolha.linha)?.quantidade ?? 1 : 1), soUm = () => quantosIguais() > 1 && escolha.quais !== 'todos';
 const doGrupo = (g) => g.opcoes.filter((o) => escolha.opcoes.has(o.id)).length;
 const falta = (g) => doGrupo(g) < g.min;
+/** O tamanho obrigatório pode ser quem tem o preço: antes da resposta, soma o mais barato dela. Preço que não existe não se mostra. */
+const oQueFalta = (gs) => gs.filter(falta).reduce((s, g) => { const x = g.opcoes.filter((o) => !escolha.opcoes.has(o.id)).map((o) => o.preco).sort((a, b) => a - b); for (const y of x.slice(0, g.min - doGrupo(g))) s.menos += y; if (x[0] !== x.at(-1)) s.varia = true; return s; }, { menos: 0, varia: false });
 /** Uma pergunta por vez: os números no alto dizem quantas são, e quais já foram. */
 function folhaProduto() {
-  const { p, opcoes, quantidade, etapa } = escolha, gs = p.adicionais, g = gs[etapa], n = doGrupo(g), ultima = etapa === gs.length - 1 || Boolean(escolha.linha), devendo = escolha.linha ? gs.some(falta) : falta(g), iguais = quantosIguais(), vezes = soUm() ? 1 : quantidade, umPreco = precoItem({ produtoId: p.id, opcoes: [...opcoes] });
+  const { p, opcoes, quantidade, etapa } = escolha, gs = p.adicionais, g = gs[etapa], n = doGrupo(g), ultima = etapa === gs.length - 1 || Boolean(escolha.linha), devendo = escolha.linha ? gs.some(falta) : falta(g), iguais = quantosIguais(), vezes = soUm() ? 1 : quantidade, umPreco = precoItem({ produtoId: p.id, opcoes: [...opcoes] }), resta = oQueFalta(gs);
   const respondeu = (x) => x.opcoes.filter((o) => opcoes.has(o.id)).map((o) => o.nome).join(', ');
   const pede = g.min && g.min !== g.max ? t('Escolha de {a} a {b}', { a: g.min, b: g.max }) : g.max === 1 ? t('Escolha 1 opção') : g.min ? t('Escolha {n} opções', { n: g.max }) : t('Escolha até {n} opções', { n: g.max });
   const desenhos = g.opcoes.map((o) => figuraDaOpcao(o.nome)), comDesenho = desenhos.every(Boolean); const travou = gs.findIndex(falta);
   const etapas = gs.length < 2 ? '' : html`<ol class="etapas ${gs.length < 4 ? 'com-nome' : ''}">${gs.map((x, i) => html`<li><button type="button" data-acao="etapa" data-v="${i}" class="${i !== etapa && (i < etapa || escolha.linha) && !falta(x) ? 'feita' : ''}" ${bruto(i === etapa ? 'aria-current="step"' : '')} ${bruto(gs.length < 4 ? '' : 'aria-label="')}${gs.length < 4 ? '' : t('Escolha {n} de {de}: {x}', { n: i + 1, de: gs.length, x: [x.nome, respondeu(x)].filter(Boolean).join(': ') })}${bruto(gs.length < 4 ? '' : '"')} ${bruto(travou >= 0 && i > travou && i !== etapa ? 'disabled' : '')}><i>${i !== etapa && (i < etapa || escolha.linha) && !falta(x) ? icone('certo') : i + 1}</i>${gs.length < 4 ? html`<span><b>${x.nome}</b>${respondeu(x) ? html`<small>${respondeu(x)}</small>` : ''}</span>` : ''}</button></li>`)}</ol>`;
   const quais = iguais < 2 ? '' : html`<div class="onde quais" role="group" aria-label="${t('Mudar quantos?')}">${[['um', t('Só em 1')], ['todos', t('Nos {n}', { n: iguais })]].map(([x, nome]) => html`<button type="button" data-acao="quais" data-v="${x}" aria-pressed="${(x === 'um') === soUm()}">${nome}</button>`)}</div>`;
-  return html`${dito()}<div class="escolha"><div class="escolha-topo ${jeitoDaFoto(p)}">${retrato(p)}<div><h2 id="folha-t" tabindex="-1" autofocus>${p.nome}</h2>${p.descricao ? html`<p class="texto">${p.descricao}</p>` : ''}<p class="valor-ja">${preco(umPreco)}</p></div></div>${quais}${etapas}
+  return html`${dito()}<div class="escolha"><div class="escolha-topo ${jeitoDaFoto(p)}">${retrato(p)}<div><h2 id="folha-t" tabindex="-1" autofocus>${p.nome}</h2>${p.descricao ? html`<p class="texto">${p.descricao}</p>` : ''}<p class="valor-ja">${resta.varia ? html`<small class="desde">${t('a partir de')}</small>` : ''}${preco(umPreco + resta.menos)}</p></div></div>${quais}${etapas}
     <fieldset data-grupo="${g.id}"><legend tabindex="-1"><span class="pergunta">${g.nome}<small>${pede}</small></span>${g.max > 1 ? html`<span class="conta-opcoes" role="img" aria-label="${t('{n} de {de} escolhidas', { n, de: g.max })}" data-ok="${n > 0 && !falta(g)}">${n}/${g.max}</span>` : ''}<span class="${!g.min ? 'livre' : falta(g) ? 'pede' : 'pede certa'}">${!g.min ? t('Opcional') : falta(g) ? t('Obrigatório') : html`${icone('certo')}${t('Escolhido')}`}</span></legend>
       <div class="opcoes ${comDesenho ? 'com-desenho' : ''}">${g.opcoes.map((o, i) => html`<button type="button" class="${g.max === 1 ? 'uma' : ''}" data-acao="opcao" data-v="${o.id}" data-g="${g.id}" aria-pressed="${opcoes.has(o.id)}"><i aria-hidden="true">${icone('certo')}</i><span>${o.nome}${o.preco ? html`<small>+ ${reais(o.preco)}</small>` : ''}</span>${comDesenho ? figura(desenhos[i]) : ''}</button>`)}</div></fieldset></div>
-    <div class="acoes fixas ${ultima && iguais < 2 ? 'com-conta' : ''}">${etapa && !escolha.linha ? voltar('etapa-antes', t('Anterior')) : voltar(escolha.volta ? 'ver-pedido' : 'fechar-folha')}${ultima ? html`${iguais > 1 ? '' : html`<div class="passo"><span class="quantia">${t('Quantidade')}</span><button type="button" data-acao="qtd" data-v="-1" aria-label="${t('Menos um')}" ${bruto(quantidade === 1 ? 'disabled' : '')}>${icone('menos')}</button><span class="n" aria-live="polite">${quantidade}</span><button type="button" data-acao="qtd" data-v="1" aria-label="${t('Mais um')}">${icone('mais')}</button></div>`}<button type="button" class="principal" data-acao="colocar" data-falta="${devendo}"><span>${escolha.linha ? t('Salvar') : t('Colocar')}</span>${preco(umPreco * vezes)}</button>` : html`<button type="button" class="principal" data-acao="proximo" data-falta="${devendo}"><span>${t('Próximo')}</span>${icone('seta')}</button>`}</div>`;
+    <div class="acoes fixas ${ultima && iguais < 2 ? 'com-conta' : ''}">${etapa && !escolha.linha ? voltar('etapa-antes', t('Anterior')) : voltar(escolha.volta ? 'ver-pedido' : 'fechar-folha')}${ultima ? html`${iguais > 1 ? '' : html`<div class="passo"><span class="quantia">${t('Quantidade')}</span><button type="button" data-acao="qtd" data-v="-1" aria-label="${t('Menos um')}" ${bruto(quantidade === 1 ? 'disabled' : '')}>${icone('menos')}</button><span class="n" aria-live="polite">${quantidade}</span><button type="button" data-acao="qtd" data-v="1" aria-label="${t('Mais um')}">${icone('mais')}</button></div>`}<button type="button" class="principal" data-acao="colocar" data-falta="${devendo}"><span>${escolha.linha ? t('Salvar') : t('Colocar')}</span>${resta.menos || resta.varia ? '' : preco(umPreco * vezes)}</button>` : html`<button type="button" class="principal" data-acao="proximo" data-falta="${devendo}"><span>${t('Próximo')}</span>${icone('seta')}</button>`}</div>`;
 }
 /** Sem a escolha obrigatória não anda: diz o que falta e mostra onde. */
 function podeAndar() {
@@ -371,7 +381,7 @@ function podeAndar() {
   avisar(t('Escolha: {x}', { x: g.nome }), 5000, false, true); const e = $('legend', folha), x = $('.escolha', folha), alto = e.getBoundingClientRect().top - x.getBoundingClientRect().top - ($('.etapas', x)?.offsetHeight ?? 0); if (alto < 0) x.scrollBy({ top: alto - 12, behavior: 'smooth' }); chamarAtencao(e); return false;
 }
 function irParaEtapa(n) {
-  const lado = Math.sign(n - escolha.etapa); escolha.etapa = n; const y = $('.escolha', folha).scrollTop; pintar(folha, folhaProduto()); const x = $('.escolha', folha); x.scrollTop = Math.min(y, $('.etapas', x)?.offsetTop ?? 0);
+  const lado = Math.sign(n - escolha.etapa); escolha.etapa = n; const y = $('.escolha', folha).scrollTop; pintar(folha, folhaProduto()); const x = $('.escolha', folha); x.scrollTop = lado > 0 && x.scrollHeight - x.clientHeight > 12 ? $('.etapas', x)?.offsetTop ?? 0 : Math.min(y, $('.etapas', x)?.offsetTop ?? 0); // não coube: a pergunta nova sobe, para ninguém passar sem ver as opções
   deslizar($('fieldset', x), lado); $('legend', x).focus({ preventScroll: true }); calarRecado(); temMais(); if (ouvindo) lerPartes(folha, 'legend, .opcoes button');
 }
 function redesenharProduto(foco) { mostrarDiferenca(() => [folha], () => { const y = $('.escolha').scrollTop; pintar(folha, folhaProduto()); $('.escolha').scrollTop = y; }); foco && $(foco, folha)?.focus({ preventScroll: true }); }
@@ -490,9 +500,9 @@ function aplicar(e) {
   if (fora.length) v.itens = v.itens.filter((i) => !fora.includes(i));
   const preco = v.itens.some((i) => antes?.has(i) && antes.get(i) !== precoItem(i));
   if (fora.length || preco) { v.cupom = null; v.precoMudou = tela !== 'pagamento'; if (comprando) avisar(t(fora.length ? 'Um item da sacola acabou ou mudou. Confira o pedido.' : 'Um preço mudou agora há pouco. Confira a sacola de novo.'), 7000); }
-  if (escolha && folha.open && folha.dataset.tipo === 'produto') {
+  const naAjuda = folha.dataset.tipo === 'acesso' && voltaDaAjuda === 'produto'; if (escolha && folha.open && (folha.dataset.tipo === 'produto' || naAjuda)) {
     const p = produto(escolha.p.id); const oQueVe = (x) => JSON.stringify([x.nome, x.preco, x.adicionais]);
-    if (p?.disponivel && oQueVe(p) === oQueVe(escolha.p)) escolha.p = p; else { fecharFolha(); avisar(t('Este produto mudou agora há pouco. Escolha de novo.'), 7000); }
+    if (p?.disponivel && oQueVe(p) === oQueVe(escolha.p)) escolha.p = p; else { if (naAjuda) voltaDaAjuda = null; else fecharFolha(); avisar(t('Este produto mudou agora há pouco. Escolha de novo.'), 7000); }
   }
   v.categoria = categorias().some((c) => c.id === v.categoria) ? v.categoria : categorias()[0]?.id ?? null;
   return comprando && (fora.length > 0 || preco);
@@ -645,15 +655,15 @@ async function usarCupom() {
 // ── Toques ──
 const ACOES = {
   comecar() { if (!est.loja.aberto) return avisar(t('A loja está fechada agora.')); telaCheia(); if (!v.voltou) contar('comecou'); v = { ...zerado(), categoria: categorias()[0]?.id ?? null }; ir(est.loja.modo === 'comida' && est.loja.perguntarConsumo ? 'consumo' : 'cardapio'); },
-  consumo(x) { v.consumo = x; ir('cardapio'); }, cardapio() { ir('cardapio'); }, cancelar() { if (v.itens.length) abrirFolha('cancelar', folhaCancelar()); else recomecar(); }, descer(_, b) { const x = $('#vitrine'); if (b.hasAttribute('data-fim')) x.scrollTo({ top: 0, behavior: 'smooth' }); else x.scrollBy({ top: x.clientHeight * .8, behavior: 'smooth' }); }, buscar() { v.busca = ''; ir('busca'); }, recomecar, continuo() { pararPergunta(); mexeu(); },
+  consumo(x) { v.consumo = x; ir('cardapio'); }, cardapio() { ir('cardapio'); }, cancelar() { if (v.itens.length) abrirFolha('cancelar', folhaCancelar()); else recomecar(); }, descer(_, b) { const x = $('#vitrine'); if (b.hasAttribute('data-fim')) x.scrollTo({ top: 0, behavior: 'smooth' }); else x.scrollBy({ top: x.clientHeight * .8, behavior: 'smooth' }); if (ouvindo) { const onde = v.categoria; setTimeout(() => { if (ouvindo && tela === 'cardapio' && !folha.open && v.categoria === onde) lerVitrine(); }, 750); } }, buscar() { v.busca = ''; ir('busca'); }, recomecar, continuo() { pararPergunta(); mexeu(); },
   inicio() { v.voltou = true; ir('inicio'); },
   repetir() { if (tela === 'cardapio' && !folha.open) lerVitrine(); else ler(); }, quais(x) { escolha.quais = x; redesenharProduto(`[data-acao=quais][data-v=${x}]`); },
   'descer-pedido'() { const r = $('.rola', folha); r.scrollBy({ top: r.clientHeight * .8, behavior: 'smooth' }); },
-  'trocar-por'(n) { const i = deLinha(n); if (!i) return; const p = produto(i.produtoId); v.trocando = i.n; v.categoria = categorias().find((c) => c.id !== 'destaques' && daSecao(c.id).includes(p))?.id ?? v.categoria; if (folha.open) fecharFolha(); if (tela !== 'cardapio') ir('cardapio'); else { refazer(); $('#vitrine').scrollTop = 0; } if (ouvindo) lerPartes($('#vitrine'), '.trocando p, .cartao'); },
+  'trocar-por'(n) { const i = deLinha(n); if (!i) return; const p = produto(i.produtoId); v.trocando = i.n; v.categoria = categorias().find((c) => c.id !== 'destaques' && daSecao(c.id).includes(p))?.id ?? v.categoria; if (folha.open) fecharFolha(); if (tela !== 'cardapio') ir('cardapio'); else { refazer(); $('#vitrine').scrollTop = 0; } abriu = null; $('.trocando p')?.focus({ preventScroll: true }); if (ouvindo) lerPartes($('#vitrine'), '.trocando p, .cartao'); },
   'nao-trocar'() { const n = v.trocando; v.trocando = null; mudouSacola(); verPedido(n); },
   categoria(x) { const ids = categorias().map((c) => c.id), lado = Math.sign(ids.indexOf(x) - ids.indexOf(v.categoria ?? ids[0])), y = $('.categorias').scrollTop; v.categoria = x; v.limite = 90; desenhar(); $('.categorias').scrollTop = y; centrarCategoria(); vidros(); deslizar($('#vitrine'), lado); $(`.categorias [data-v="${CSS.escape(x)}"]`)?.focus({ preventScroll: true }); if (ouvindo) lerVitrine(); }, mais() { v.limite += 90; mudouSacola(); }, produto(x, b) { abrirProduto(produto(x), b); },
-  menos(n) { const i = deLinha(n); if (!i) return; const tirado = i.quantidade === 1 ? { i, lugar: v.itens.indexOf(i) } : null; i.quantidade--; if (tirado) { v.itens = v.itens.filter((x) => x !== i); (v.recusados ??= new Set()).add(i.produtoId); } mudouSacola(tirado); dizerQuantos(i.quantidade, i); }, 'mais-um'(n) { const i = deLinha(n); if (!i || !cabe(i.produtoId, 1)) return; i.quantidade = Math.min(99, i.quantidade + 1); mudouSacola(); dizerQuantos(i.quantidade, i); },
-  'ver-sacola'() { if (est.loja.sugerir) { const nunca = !v.sugeridos; v.sugeridos = sugerir(est, v.itens, total(), 3, v.recusados); if (nunca && v.sugeridos.length) contar('sugestao_vista'); } abrirFolha('sacola', folhaSacola()); },
+  menos(n) { const i = deLinha(n); if (!i) return; const tirado = i.quantidade === 1 ? { i, lugar: v.itens.indexOf(i) } : null; i.quantidade--; if (tirado) { v.itens = v.itens.filter((x) => x !== i); (v.recusados ??= new Set()).add(i.produtoId); } mudouSacola(tirado); dizerQuantos(i.quantidade, i); }, 'mais-um'(n) { const i = deLinha(n); if (!i || !cabe(i.produtoId, 1) || passa(i.quantidade + 1)) return; i.quantidade++; mudouSacola(); dizerQuantos(i.quantidade, i); },
+  'ver-sacola'() { largarTroca(); if (est.loja.sugerir) { const nunca = !v.sugeridos; v.sugeridos = sugerir(est, v.itens, total(), 3, v.recusados); if (nunca && v.sugeridos.length) contar('sugestao_vista'); } abrirFolha('sacola', folhaSacola()); },
   'ver-pedido'() { verPedido(); }, desfazer() { const x = v.tirado; v.tirado = null; if (!x || !produto(x.i.produtoId)?.disponivel || !cabe(x.i.produtoId, 1)) return mudouSacola(); x.i.quantidade = 1; v.recusados?.delete(x.i.produtoId); v.itens.splice(x.lugar, 0, x.i); mudouSacola(); },
   'trocar-consumo'(x) { v.consumo = x; mudouSacola(v.tirado, v.cupom); }, trocar(n) { const i = deLinha(n); if (!i) return; escolha = { p: produto(i.produtoId), opcoes: new Set(i.opcoes), quantidade: i.quantidade, etapa: 0, linha: i.n, volta: true }; abrirFolha('produto', folhaProduto()); $('#folha-t')?.focus({ preventScroll: true }); },
   combina(x) { const p = produto(x); if (!p?.disponivel) return; if (p.adicionais.length) { escolha = { p, opcoes: new Set(), quantidade: 1, etapa: 0, volta: true }; abrirFolha('produto', folhaProduto()); $('#folha-t')?.focus({ preventScroll: true }); } else if (por(p.id, [], 1)) avisar(t('{x} na sacola', { x: curto(p.nome) }), 2200, true); }, 'fechar-folha'() { sairDaFolha(); if (ouvindo) ler(); },
@@ -667,8 +677,8 @@ const ACOES = {
   qtd(d) { escolha.quantidade = Math.min(99, Math.max(1, escolha.quantidade + Number(d))); redesenharProduto(`[data-acao=qtd][data-v="${d}"]`); dizerQuantos(escolha.quantidade); },
   etapa(n) { irParaEtapa(Number(n)); }, 'etapa-antes'() { irParaEtapa(escolha.etapa - 1); }, proximo() { if (podeAndar()) irParaEtapa(escolha.etapa + 1); },
   colocar() { const f = escolha.p.adicionais.findIndex(falta); if (f >= 0 && f !== escolha.etapa) irParaEtapa(f); if (!podeAndar()) return; const { p, opcoes, quantidade } = escolha; if (escolha.linha) return trocarItem(); if (trocando() && !escolha.volta) return porNoLugar(p, [...opcoes], quantidade); if (escolha.volta) { const i = por(p.id, [...opcoes], quantidade); if (i) { verPedido(i.n); avisar(t('{x} na sacola', { x: curto(p.nome) }), 2200, true); } return; } porMostrando(p, [...opcoes], quantidade, pegarFoto(fotoEm($('.escolha-topo', folha)), $('[data-acao=colocar]', folha)), true); },
-  'fechar-pedido'() { if (!v.itens.length) return; if (tela === 'cardapio' && !folha.open && !$('#lado').offsetWidth) return ACOES['ver-sacola'](); /* a sacola ainda não foi vista: confere antes */ if (!v.foiPagar) { v.foiPagar = true; contar('foi_pagar'); } seguir(); }, 'sugestoes-ok'() { seguir(); },
-  obs(n) { const i = deLinha(n); if (!i) return; v.obsDe = i.n; v.obs = i.obs ?? ''; v.obsPorBotao = tiraveis(produto(i.produtoId)?.descricao).some((x) => partesDaObs(v.obs).at(-1)?.toLowerCase() === minha(x)); ir('obs'); }, 'obs-ok'() { const i = deLinha(v.obsDe); const o = v.obs.trim().replace(/,$/, ''); if (i) { if (o) i.obs = o; else delete i.obs; } verPedido(i?.n); },
+  'fechar-pedido'() { if (!v.itens.length) return; if (tela === 'cardapio' && !folha.open && !$('#lado').offsetWidth) return ACOES['ver-sacola'](); /* a sacola ainda não foi vista: confere antes */ largarTroca(); if (!v.foiPagar) { v.foiPagar = true; contar('foi_pagar'); } seguir(); }, 'sugestoes-ok'() { seguir(); },
+  obs(n) { const i = deLinha(n); if (!i) return; v.obsDe = i.n; v.obs = i.obs ?? ''; v.obsPorBotao = tiraveis(produto(i.produtoId)?.descricao).some((x) => partesDaObs(v.obs).at(-1)?.toLowerCase() === minha(x)); ir('obs'); }, 'obs-ok'() { const i = deLinha(v.obsDe); const o = v.obs.trim().replace(/,$/, ''); if (i) { if (o) i.obs = o; else delete i.obs; } verPedido(i && juntar(i).n); },
   // Voltar não joga fora o que foi digitado tecla por tecla: guarda e diz que guardou.
   'obs-volta'() { const i = deLinha(v.obsDe), antes = i?.obs ?? ''; ACOES['obs-ok'](); if (i && (i.obs ?? '') !== antes) avisar(t('Observação guardada'), 2600, true); },
   sem(x) { const antes = v.obs; v.obs = comOuSem(antes, x); if (v.obs === antes) return avisar(t('A observação está cheia. Apague algo para colocar mais.')); v.obsPorBotao = Boolean(v.obs); pintar($('#campo'), v.obs || html`<span>${t('Ex.: sem cebola')}</span>`); marcarIngredientes(); },
@@ -682,7 +692,7 @@ const ACOES = {
 };
 /** Ajuda aberta no meio de uma escolha: ao fechar, a pessoa volta para onde estava, com tudo o que já marcou. */
 let voltaDaAjuda = null;
-function sairDaFolha() { const d = folha.dataset.tipo === 'acesso' && voltaDaAjuda; voltaDaAjuda = null; if (d === 'produto' && escolha) abrirFolha(d, folhaProduto()); else if (d === 'sacola') abrirFolha(d, folhaSacola()); else fecharFolha(); }
+function sairDaFolha() { const d = folha.dataset.tipo === 'acesso' && voltaDaAjuda; voltaDaAjuda = null; if (d === 'produto' && escolha) abrirFolha(d, folhaProduto()); else if (d === 'sacola') abrirFolha(d, folhaSacola()); else if (folha.dataset.tipo === 'produto' && escolha?.volta) verPedido(); else fecharFolha(); }
 const dizerQuantos = (n, i) => { if (ouvindo) dizer(`${t('Quantidade')}: ${n}`, lingua()); if (i) setTimeout(() => { const d = folha.open && recado.hidden && $('[data-dito]', folha); if (d) d.textContent = `${produto(i.produtoId)?.nome}: ${n}. ${t('Total')} ${reais(total())}`; }, 120); };
 function ligar(classe, acao) { if (document.body.classList.toggle(classe)) contar('ajuda_usada'); mostrarAjudas(`[data-acao=${acao}]`); virarChave($(`[data-acao=${acao}] > i`, folha), ligado(classe)); if (tela === 'cardapio') refazer(); }
 /** A marca do idioma e da seção escolhida escorrega até o lugar novo. */
@@ -699,7 +709,7 @@ document.addEventListener('click', (e) => {
   porDedo = e.detail > 0; if (performance.now() - andouEm < 420 && ['opcao', 'proximo', 'colocar'].includes(b.dataset.acao)) return;
   // Depois do toque, o foco sai do botão: senão o Enter do leitor "clica" nele.
   if (e.detail) b.blur();
-  if (ouvindo && !['tecla', 'ouvir', 'repetir'].includes(b.dataset.acao)) { leuEm = Date.now(); dizer(b.getAttribute('aria-label') ?? falado(b), lingua()); } else if (ouvindo && b.dataset.acao === 'tecla') dizer(b.textContent, lingua());
+  if (ouvindo && !['tecla', 'ouvir', 'repetir', 'descer'].includes(b.dataset.acao)) { leuEm = Date.now(); dizer(b.getAttribute('aria-label') ?? falado(b), lingua()); } else if (ouvindo && b.dataset.acao === 'tecla') dizer(b.textContent, lingua());
   ACOES[b.dataset.acao](b.dataset.v, b);
   if (!ocioso.open) mexeu();
 });
@@ -709,7 +719,7 @@ folha.addEventListener('click', (e) => {
   // O botão de acessibilidade continua à vista atrás da folha: quem toca nele quer ajuda, não quer perder o que fez.
   const a = $('.acesso', topo)?.getBoundingClientRect(); if (a?.width && e.clientX > a.left && e.clientX < a.right && e.clientY > a.top && e.clientY < a.bottom && folha.dataset.tipo !== 'acesso') return ACOES.acesso();
   // Escolhas feitas não somem com um toque fora: a folha fica, e o botão de voltar se mostra.
-  if (folha.dataset.tipo === 'produto' && escolha?.opcoes.size) return chamarAtencao($('.volta', folha)); sairDaFolha();
+  if (folha.dataset.tipo === 'produto' && escolha && (escolha.opcoes.size || escolha.quantidade !== (deLinha(escolha.linha) ?? trocando() ?? { quantidade: 1 }).quantidade)) return chamarAtencao($('.volta', folha)); sairDaFolha();
 }); // toque duplo no cartão: o segundo cai fora da folha, que ainda está subindo
 folha.addEventListener('close', () => { const e = document.activeElement; if (abriu && (e === document.body || folha.contains(e))) [...palco.querySelectorAll(abriu)].find(aVista)?.focus({ preventScroll: true }); abriu = null; });
 ocioso.addEventListener('click', (e) => { if (!e.target.closest('[data-acao]')) ACOES.continuo(); }); ocioso.addEventListener('cancel', (e) => { e.preventDefault(); ACOES.continuo(); });
