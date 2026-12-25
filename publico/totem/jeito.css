@@ -98,3 +98,11 @@ body:not(.contraste) .conta { background: var(--papel-2); color: var(--tinta); b
 }
 @media (max-height: 520px) and (orientation: landscape) { #folha .tira .rola { grid-area: 2 / 1 / 3 / -1; } .descer-pedido { display: none !important; } .atalho { min-height: 44px; font-size: .85em; } }
 @media (max-width: 640px) { .rodape > .ver { font-size: 1.05em; padding-inline: 1em; } .rodape > .ver > .icone { display: none; } .rodape > .ver .ver-total { display: flex; } .etapas.com-nome button { padding: .35em .45em; gap: .35em; font-size: .95em; } .etapas.com-nome small { display: none; } .com-conta .principal { flex-basis: 50%; } }
+
+/* ── Tela deitada ── */
+@media (orientation: landscape) {
+  .tela > .acoes:has(.principal) { justify-content: center; }
+  .sugestoes .grade { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(0, max(9em, min(17em, 36vh))); justify-content: center; }
+}
+@media (max-width: 1000px) and (orientation: landscape) { .rodape { grid-column: 1 / -1; } } /* sem a sacola ao lado, o pé é um só */
+@media (max-height: 520px) and (orientation: landscape) { .vitrine.rola { margin-bottom: 0; } /* aqui não há “Ver mais” */ .vitrine > .faixa-oferta { min-height: 0; margin-top: .6em; } .faixa-oferta .quero, .faixa-oferta .selo { display: none; } .faixa-oferta > .faixa-texto { gap: .2em; padding-block: .7em; } .faixa-oferta > .faixa-texto > b { font-size: 1.35em !important; } }
