@@ -7,7 +7,9 @@ let a: Ambiente; let dono: Cliente; let totem: Cliente; let xis: string;
 before(async () => { a = await subir(); dono = await a.loja(); totem = await a.aparelho(dono); xis = (await dono.ok('POST', '/api/painel/produtos', { nome: 'Xis', preco: 1000, estoque: 50 })).id; });
 after(() => a.fim());
 const pedir = async (t = totem, produtoId = xis) => (await t.ok('PUT', `/api/totem/pedidos/${uuid()}`, { itens: [{ produtoId, quantidade: 1 }], pagamento: 'caixa', totalVisto: 1000, nome: 'Ana' })).id as string;
-const agir = (id: string, acao: string, quem = dono) => quem.chamar('POST', `/api/painel/pedidos/${id}/${acao}`, {});
+/** O painel diz o que está desfazendo: por padrão, o último passo que este teste deu no pedido. */
+const passo = new Map<string, string>();
+const agir = (id: string, acao: string, quem = dono, desfaz = passo.get(id) ?? 'receber') => { if (['receber', 'pronto', 'concluir'].includes(acao)) passo.set(id, acao); return quem.chamar('POST', `/api/painel/pedidos/${id}/${acao}`, acao === 'desfazer' ? { acao: desfaz } : {}); };
 const ver = async (id: string, quem = dono) => (await quem.ok('GET', '/api/painel/pedidos')).pedidos.find((p: any) => p.id === id);
 const passar = (id: string) => { (a.app.pedidos as unknown as { desfaziveis: Map<string, { ate: number }> }).desfaziveis.get(id)!.ate = Date.now() - 1; };
 
@@ -25,6 +27,11 @@ test('desfaz uma vez só, dentro do prazo, e só o último toque', async () => {
   await agir(id, 'receber'); await agir(id, 'desfazer'); assert.equal((await agir(id, 'desfazer')).status, 409);
   await agir(id, 'receber'); passar(id); const r = await agir(id, 'desfazer'); assert.equal(r.status, 409); assert.match(r.json.erro.mensagem, /Já não dá/); assert.equal((await ver(id)).pago, true);
   await agir(id, 'pronto'); await agir(id, 'concluir'); await agir(id, 'desfazer'); assert.equal((await agir(id, 'desfazer')).status, 409, 'não vai voltando até o começo'); assert.ok((await ver(id)).prontoEm);
+});
+test('dois painéis: o Desfazer de um não volta o passo que o outro deu depois', async () => {
+  const id = await pedir(); await agir(id, 'receber'); await agir(id, 'pronto'); const r = await agir(id, 'desfazer', dono, 'receber'); assert.equal(r.status, 409); assert.match(r.json.erro.mensagem, /já mudou de novo/);
+  const p = await ver(id); assert.ok(p.prontoEm); assert.equal(p.pago, true); assert.equal((await agir(id, 'desfazer', dono, 'cancelar')).status, 400); assert.equal((await dono.chamar('POST', `/api/painel/pedidos/${id}/desfazer`, {})).status, 400);
+  assert.equal((await agir(id, 'desfazer', dono, 'pronto')).status, 200, 'quem chamou ainda pode voltar atrás'); assert.equal((await ver(id)).prontoEm, null);
 });
 test('outra loja, o totem e quem não entrou não desfazem', async () => {
   const id = await pedir(); await agir(id, 'receber'); const outra = await a.loja('Outra');

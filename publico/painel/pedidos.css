@@ -9,8 +9,8 @@
 .quadro .pedidos { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: .9em; } .quadro .pedidos:empty { display: none; }
 
 .quadro .pedido { min-width: 0; grid-template-columns: minmax(0, 1fr); padding: 1em; gap: .65em; align-content: start; } .quadro .pedido.na-espera { background: var(--papel-2); box-shadow: none; }
-.quadro .pedido header { align-items: center; gap: .6em; } .quadro .pedido .senha { font-size: 2.3em; }
-.tempo { font-weight: 700; font-size: 1.25em; line-height: 1.15; text-align: right; white-space: nowrap; } .tempo small { display: block; font-size: .72em; font-weight: 600; } .tempo small:empty { display: none; } .tempo:not([data-nivel=''], :empty) { padding: .25em .6em; border-radius: var(--raio); text-align: center; } .tempo[data-nivel=demora] { background: var(--oferta); color: #7a3200; box-shadow: inset 0 0 0 1px #fdc89a; } .tempo[data-nivel=atraso] { background: #b91c1c; color: #fff; }
+.quadro .pedido header { flex-wrap: wrap; align-items: center; gap: .3em .6em; } .quadro .pedido .senha { font-size: 2.3em; }
+.tempo { margin-left: auto; font-weight: 700; font-size: 1.25em; line-height: 1.15; text-align: right; white-space: nowrap; } .tempo small { display: block; font-size: .72em; font-weight: 600; } .tempo small:empty { display: none; } .tempo:not([data-nivel=''], :empty) { padding: .25em .6em; border-radius: var(--raio); text-align: center; } .tempo[data-nivel=demora] { background: var(--oferta); color: #7a3200; box-shadow: inset 0 0 0 1px #fdc89a; } .tempo[data-nivel=atraso] { background: #b91c1c; color: #fff; }
 .quem { display: flex; flex-wrap: wrap; align-items: center; gap: .3em .7em; } .quem > b { font-size: 1.1em; min-width: 0; overflow-wrap: anywhere; }
 .consumo { padding: .22em .8em; border: 2px solid #0a0a0a; border-radius: 10px; font-weight: 700; } .consumo[data-v=levar] { background: #0a0a0a; color: #fff; }
 .quadro .itens { display: grid; gap: .55em; padding: .65em 0; border-block: 1px solid var(--linha); } .quadro .itens li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .6em; padding: 0; border: 0; justify-content: start; align-items: start; } .itens li > div { display: grid; justify-items: start; overflow-wrap: anywhere; }
@@ -25,12 +25,13 @@
 .encerrados summary { min-height: 48px; align-content: center; width: fit-content; padding: 0 .6em 0 .2em; } .encerrados summary b { font-variant-numeric: tabular-nums; margin-left: .15em; } .encerrados .pedidos { padding-top: .6em; align-items: stretch; }
 .encerrados .pedido.feito { opacity: 1; background: var(--papel-2); box-shadow: none; gap: .5em; padding: 1em; align-content: start; } .encerrados .pedido header { align-items: baseline; } .encerrados .pedido .senha { font-size: 1.6em; } .encerrados .par { align-self: end; } .encerrados .tag.neutra { background: var(--folha); }
 
-.desfazer { position: fixed; z-index: 4; bottom: max(1em, env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 1em; max-width: calc(100vw - 32px); padding: 6px 6px 6px 1.4em; border-radius: 99px; background: #0a0a0a; color: #fff; font-weight: 500; white-space: nowrap; box-shadow: 0 12px 32px rgba(10, 10, 10, .3); animation: sobe .18s ease-out; }
+.desfazer { position: fixed; z-index: 4; bottom: calc(var(--baixo, env(safe-area-inset-bottom)) + 1em); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 1em; max-width: calc(100vw - 32px); padding: 6px 6px 6px 1.4em; border-radius: 99px; background: #0a0a0a; color: #fff; font-weight: 500; white-space: nowrap; box-shadow: 0 12px 32px rgba(10, 10, 10, .3); animation: sobe .18s ease-out; }
 .desfazer button { min-height: 48px; padding: 0 1.4em; border: 0; border-radius: 99px; background: var(--aceso); color: #0a0a0a; font-weight: 700; } .desfazer button:focus-visible { outline-color: #fff; }
+/* O aviso de erro do painel sai no mesmo lugar: um não cobre o outro. */ body:has(#recado:not([hidden])) .desfazer { bottom: calc(var(--baixo, 0px) + 5.5em); }
 @keyframes sobe { from { opacity: 0; transform: translateY(12px); } }
 
 @media (max-width: 800px) {
-  .tela-pedidos .topo { align-items: center; gap: .2em .9em; } .tela-pedidos h1 { flex: 1 0 auto; font-size: 2.2em; } .tela-pedidos .topo .fila { display: contents; }
+  body:has(#recado:not([hidden])) .desfazer { bottom: calc(var(--baixo, 0px) + 7em); } .tela-pedidos .topo { align-items: center; gap: .2em .9em; } .tela-pedidos h1 { flex: 1 0 auto; font-size: 2.2em; } .tela-pedidos .topo .fila { display: contents; }
   .parado { grid-template-columns: auto minmax(0, 1fr); padding: .8em 1em; } .parado .senha { font-size: 1.6em; } .parado .acoes { grid-column: 1 / -1; } .parado .acoes .b, .parado .acoes .b.p { flex: 1; padding: .3em .5em; }
 }
 @media (min-width: 1100px) {
@@ -41,7 +42,7 @@
   .etapa > header { display: flex; align-items: center; justify-content: space-between; gap: .6em; padding: .75em 1em; border-bottom: 1px solid var(--linha); background: var(--folha); } .etapa h2 { font-size: 1.35em; outline-offset: 2px; } .etapa h2 b { display: inline-block; min-width: 1.7em; text-align: center; margin-left: .3em; padding: .2em .45em; border-radius: 99px; background: #0a0a0a; color: #fff; font: 700 .72em/1.2 Texto, sans-serif; font-variant-numeric: tabular-nums; vertical-align: .12em; }
   .etapa .pedidos { overflow: auto; padding: .8em; align-content: start; overscroll-behavior: contain; } .etapa .pedidos .pedido { box-shadow: var(--sombra); } .etapa .vazia { padding: 1.2em 1em; }
 }
-@container (max-width: 290px) { .etapa .pedidos { padding: .5em; } .quadro .pedido { padding: .8em; } .quadro .pedido .senha { font-size: 2em; } .tempo { font-size: 1.1em; } .acoes .b.p { font-size: 1em; padding: .3em .4em; } .acoes [data-mais] { min-width: 58px; padding: .3em .5em; } }
+@container (max-width: 290px) { .etapa .pedidos { padding: .5em; } .quadro .pedido { padding: .8em; } .quadro .pedido .senha { font-size: 2em; } .tempo { font-size: 1em; } .tempo:not([data-nivel=''], :empty) { padding: .25em .45em; } .acoes .b.p { font-size: 1em; padding: .3em .4em; } .acoes [data-mais] { min-width: 58px; padding: .3em .5em; } }
 /* Tela larga: a cozinha ganha o dobro do espaço, com dois pedidos lado a lado. */
 @media (min-width: 1500px) { [data-colunas="3"] .etapas { grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr) minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .desfazer { animation: none; } }

@@ -40,10 +40,12 @@ function desenhar() {
 }
 /** Nenhuma senha some sem aviso: o que não cabe na tela sai do fim da lista, e a última casa vira "e mais 3". */
 function caber(s, total, fim) {
+  // Antes de esconder alguém, a letra encolhe.
+  const passa = () => s.scrollHeight > s.clientHeight; if (passa()) delete s.dataset.folga; if (passa()) s.dataset.cheia = '';
   const ul = $('ul', s); let mais = null, cabem = ul.children.length;
-  while (cabem > 1 && (total > cabem || s.scrollHeight > s.clientHeight)) {
+  while (cabem > 1 && (total > cabem || passa())) {
     if (!mais) { mais = document.createElement('li'); mais.className = 'mais'; ul.append(mais); }
-    mais.previousElementSibling.remove(); cabem--; pintar(mais, html`<b>e mais ${total - cabem}</b>${fim ? html`<span>${fim}</span>` : ''}`); if (s.scrollHeight <= s.clientHeight) return;
+    mais.previousElementSibling.remove(); cabem--; pintar(mais, html`<b>e mais ${total - cabem}</b>${fim ? html`<span>${fim}</span>` : ''}`); if (!passa()) return;
   }
 }
 async function carregar() {

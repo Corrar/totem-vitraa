@@ -17,6 +17,7 @@ const DIA_MS = 86_400_000;
 const ESPERAS = [5_000, 15_000, 60_000, 300_000, 600_000];
 /** O painel oferece "Desfazer" por 8 s; a folga cobre a rede lenta e quem parou com o dedo em cima do botão. */
 const DESFAZER_MS = 20_000;
+type Desfazivel = 'receber' | 'pronto' | 'concluir';
 type Situacao = Pick<Pedido, 'estado' | 'pago_em' | 'pronto_em' | 'chamado_em'>;
 
 /** CPF ou CNPJ só com dígitos, com os verificadores conferidos. */
@@ -34,7 +35,7 @@ export class Pedidos {
   private readonly enviando = new Map<string, Promise<ResultadoEnvio | null>>();
   private readonly conferidos = new Map<string, number>();
   /** O que cada pedido era antes do último toque no painel. Fica só na memória: vale segundos, e reiniciar encerra o prazo. */
-  private readonly desfaziveis = new Map<string, { ate: number; antes: Situacao; depois: Situacao; envio: string | null }>();
+  private readonly desfaziveis = new Map<string, { ate: number; acao: Desfazivel; antes: Situacao; depois: Situacao; envio: string | null }>();
   private readonly lojas: Lojas; private readonly eventos: Eventos;
   /** Quanto o cliente espera o PDV responder antes de ver a senha. */
   esperaPdvMs = 4_000;
@@ -382,18 +383,17 @@ export class Pedidos {
     };
   }
   /** Devolve por quantos ms ainda dá para desfazer (0: não dá). */
-  agir(loja: string, id: string, acao: 'concluir' | 'cancelar' | 'reenviar' | 'ja-esta-no-pdv' | 'receber' | 'pronto' | 'desfazer'): number {
+  agir(loja: string, id: string, acao: 'concluir' | 'cancelar' | 'reenviar' | 'ja-esta-no-pdv' | 'receber' | 'pronto'): number {
     const p = this.daLoja(loja, id);
-    if (acao === 'desfazer') { this.desfazer(p); return 0; }
     if (acao === 'receber' || acao === 'pronto') {
       const agora = Date.now();
       const n = acao === 'receber' ? this.db.prepare(`UPDATE pedidos SET pago_em = ? WHERE id = ? AND estado = 'confirmado' AND pago_em IS NULL`).run(agora, id).changes : this.db.prepare(`UPDATE pedidos SET pronto_em = coalesce(pronto_em, ?), chamado_em = ? WHERE id = ? AND estado = 'confirmado'`).run(agora, agora, id).changes;
       if (!n) throw conflito('ESTADO', acao === 'receber' ? 'Este pedido já está pago ou não está aberto.' : 'Só dá para chamar um pedido aberto.');
       this.avisar(p);
       // Indo para o PDV agora, o "pago" vai junto e não volta. E chamar de novo não muda o pedido: não há o que desfazer.
-      return acao === 'receber' ? (['pendente', 'enviando'].includes(p.envio) ? 0 : this.lembrar(p, p.envio)) : p.pronto_em ? 0 : this.lembrar(p);
+      return acao === 'receber' ? (['pendente', 'enviando'].includes(p.envio) ? 0 : this.lembrar(p, acao, p.envio)) : p.pronto_em ? 0 : this.lembrar(p, acao);
     }
-    if (acao === 'concluir') { if (!this.mudar(id, ['confirmado'], 'concluido')) throw conflito('ESTADO', 'Só dá para concluir um pedido confirmado.'); return this.lembrar(p); }
+    if (acao === 'concluir') { if (!this.mudar(id, ['confirmado'], 'concluido')) throw conflito('ESTADO', 'Só dá para concluir um pedido confirmado.'); return this.lembrar(p, acao); }
     if (acao === 'cancelar') {
       if (p.envio === 'enviando') throw conflito('ENVIANDO', 'O pedido está indo para o PDV agora. Tente de novo em instantes.');
       if (!this.mudar(id, ['confirmado'], 'cancelado')) throw conflito('ESTADO', 'Só dá para cancelar um pedido confirmado.');
@@ -410,15 +410,18 @@ export class Pedidos {
   }
   /** Receber, chamar e concluir são marcas só daqui: PDV, Pix, estoque e cupom não mudam com elas, então dá para voltar.
    *  Cancelar mexe em tudo isso, e fica de fora. */
-  private lembrar(p: Pedido, envio: string | null = null): number {
+  private lembrar(p: Pedido, acao: Desfazivel, envio: string | null = null): number {
     const agora = Date.now(); for (const [k, d] of this.desfaziveis) if (d.ate < agora) this.desfaziveis.delete(k);
     const so = ({ estado, pago_em, pronto_em, chamado_em }: Pedido): Situacao => ({ estado, pago_em, pronto_em, chamado_em });
-    this.desfaziveis.set(p.id, { ate: agora + DESFAZER_MS, antes: so(p), depois: so(this.ler(p.id)!), envio });
+    this.desfaziveis.set(p.id, { ate: agora + DESFAZER_MS, acao, antes: so(p), depois: so(this.ler(p.id)!), envio });
     return DESFAZER_MS;
   }
-  private desfazer(p: Pedido) {
-    const d = this.desfaziveis.get(p.id); this.desfaziveis.delete(p.id);
+  /** `acao`: o que a pessoa vê no recado dela. Se outro painel já deu o passo seguinte, é o passo dele que voltaria, e não o dela. */
+  desfazer(loja: string, id: string, acao: Desfazivel) {
+    const p = this.daLoja(loja, id), d = this.desfaziveis.get(id);
     if (!d || d.ate < Date.now()) throw conflito('PASSOU', `Já não dá para desfazer o pedido ${senhaDe(p)}.`);
+    if (d.acao !== acao) throw conflito('ESTADO', `O pedido ${senhaDe(p)} já mudou de novo. Confira na lista.`);
+    this.desfaziveis.delete(id);
     const { antes: a, depois: x } = d;
     // Só volta se ninguém mexeu no pedido depois, e se o "pago" não saiu daqui num reenvio ao PDV.
     const n = this.db.prepare(`UPDATE pedidos SET estado = ?, pago_em = ?, pronto_em = ?, chamado_em = ? WHERE id = ? AND estado = ? AND pago_em IS ? AND pronto_em IS ? AND chamado_em IS ? AND envio = coalesce(?, envio)`)

@@ -29,20 +29,20 @@ const diaCurto = (d) => d.split('-').reverse().slice(0, 2).join('/');
 
 /** `x`: o que é do painel inteiro. `loja()` e `dados()` leem o de agora; `contar` e `atualizar` buscam do servidor. */
 export function telaPedidos(x) {
-  let dia = null, aba = null, aberto = null, encerradosAbertos = false, ultimoToque = { quando: -Infinity }, adiantado = 0, larga = null;
+  let dia = null, aba = null, aberto = null, encerradosAbertos = false, adiantado = 0, larga = null, semRede = false;
   const comida = () => x.loja().modo === 'comida', agora = () => Date.now() + adiantado, raiz = () => $('.tela-pedidos');
   const todos = () => [...x.dados().visto.pedidos, ...x.dados().pedidos.problemas], achar = (id) => todos().find((p) => p.id === id);
 
   async function pagina(c) {
     dia = null; aba = null; aberto = null; encerradosAbertos = false; await x.contar(); const hoje = x.dados().pedidos.dia;
     pintar(c, html`<div class="tela-pedidos"><div class="topo"><h1>Pedidos</h1><div class="fila"><input type="date" aria-label="Dia" value="${hoje}" max="${hoje}"><span>${marca('Som', 'som', localStorage.getItem('som') !== '0')}</span><span>${marca('Imprimir pedido novo aqui', 'imprimir', localStorage.getItem('imprimir') === '1')}</span></div></div>
-      <div data-alertas class="alertas" role="status"></div><section data-parados class="parados" aria-label="Pedidos que não chegaram ao PDV"></section>
+      <p data-rede class="atencao" role="alert" hidden>Sem conexão: pedido novo não está chegando aqui. Confira a internet.</p><div data-alertas class="alertas" role="status"></div><section data-parados class="parados" aria-label="Pedidos que não chegaram ao PDV"></section>
       <div data-lista class="quadro"><div class="abas" role="group" aria-label="Etapas"></div><div class="etapas"></div></div>
       <details class="encerrados"><summary></summary><div class="pedidos"></div></details></div>`);
     const tela = $('.tela-pedidos', c); void alertas($('[data-alertas]', c));
     $('[type=date]', c).onchange = (e) => { dia = e.target.value && e.target.value !== x.loja().hoje ? e.target.value : null; encerradosAbertos = Boolean(dia); void x.atualizar(); };
     $('[name=som]', c).onchange = (e) => { localStorage.setItem('som', e.target.checked ? '1' : '0'); if (e.target.checked) x.bipe(); }; $('[name=imprimir]', c).onchange = (e) => localStorage.setItem('imprimir', e.target.checked ? '1' : '0');
-    tela.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b?.dataset.aba) { aba = b.dataset.aba; listar(); } else if (b?.dataset.mais) mais(b.dataset.mais); else if (b?.dataset.a) void tocar(b); });
+    tela.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b?.dataset.aba) { aba = b.dataset.aba; redesenhar(tela); } else if (b?.dataset.mais) mais(b.dataset.mais); else if (b?.dataset.a) void tocar(b); });
     tela.addEventListener('keydown', (e) => { if (e.key === 'Escape' && aberto) { const id = aberto; mais(id); $(`[data-mais="${id}"]`, tela)?.focus(); } });
     $('.encerrados', c).addEventListener('toggle', (e) => { encerradosAbertos = e.target.open; listarEncerrados(tela); });
     // As colunas vão até o fim da tela: o que está acima delas (avisos, pedidos parados) muda de altura.
@@ -52,10 +52,19 @@ export function telaPedidos(x) {
   async function alertas(el = $('[data-alertas]')) {
     if (!el) return; const r = await api('GET', P + 'alertas').catch(() => ({ alertas: [] }));
     // Pedido que não chegou ao PDV já aparece logo abaixo, com os botões.
-    pintar(el, r.alertas.filter((a) => a.onde !== 'pedidos' || a.nivel !== 'grave').map((a) => html`<p class="${a.nivel === 'grave' ? 'falha' : 'atencao'}">${a.texto}${a.onde === 'pedidos' ? '' : html` <a href="#/${a.onde}">Ver</a>`}</p>`));
+    semTrocar(() => pintar(el, r.alertas.filter((a) => a.onde !== 'pedidos' || a.nivel !== 'grave').map((a) => html`<p class="${a.nivel === 'grave' ? 'falha' : 'atencao'}">${a.texto}${a.onde === 'pedidos' ? '' : html` <a href="#/${a.onde}">Ver</a>`}</p>`)));
   }
 
   // ── Desenhar ──
+  /** Os botões que agem e estão na tela: em que lugar está cada um. */
+  const naTela = () => new Map([...raiz()?.querySelectorAll('[data-a]') ?? []].map((b) => [`${b.dataset.id} ${b.dataset.a}`, b.getBoundingClientRect()]).filter(([, r]) => r.width && r.bottom > 0 && r.top < innerHeight));
+  const trocados = new Map(), encosta = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  /** Botão que tomou o lugar de outro (o pedido de cima saiu, por toque daqui ou de outro painel) só vale depois de 400 ms:
+   *  antes disso, o dedo já vinha descendo para o outro. */
+  function semTrocar(desenhar) {
+    const antes = naTela(); desenhar(); const t = performance.now(); for (const [k, ate] of trocados) if (ate < t) trocados.delete(k);
+    for (const [k, r] of naTela()) if (!antes.has(k) || !encosta(antes.get(k), r)) { if ([...antes.values()].some((x) => encosta(x, r))) trocados.set(k, t + 400); }
+  }
   /** Só mexe no cartão que mudou: quem está com o dedo em cima dos outros não perde o lugar. */
   function encaixar(el, ps, desenhar) {
     const tem = new Map([...el.children].map((e) => [e.dataset.id, e])); let antes = null;
@@ -67,8 +76,9 @@ export function telaPedidos(x) {
     }
     for (const e of tem.values()) e.remove();
   }
-  function listar(tela = raiz()) {
-    if (!tela) return; const loja = x.loja(), d = x.dados(), doDia = d.visto.pedidos; /* o relógio deste computador pode estar errado: vale o do servidor */ adiantado = d.pedidos.agora - d.pedidos.recebidoEm;
+  function listar(tela = raiz()) { if (tela) semTrocar(() => redesenhar(tela)); }
+  function redesenhar(tela) {
+    $('[data-rede]', tela).hidden = !semRede; const loja = x.loja(), d = x.dados(), doDia = d.visto.pedidos; /* o relógio deste computador pode estar errado: vale o do servidor */ adiantado = d.pedidos.agora - d.pedidos.recebidoEm;
     // Virou a meia-noite com o painel aberto: o calendário anda junto.
     const cal = $('.topo [type=date]', tela); if (cal.max !== loja.hoje) { cal.max = loja.hoje; if (!dia) cal.value = loja.hoje; }
     const nomes = comida() ? ['receber', 'preparar', 'chamados'] : ['receber', 'entregar'];
@@ -120,14 +130,17 @@ export function telaPedidos(x) {
   setInterval(() => relogio(), 30_000);
 
   // ── Tocar ──
-  function mais(id) { aberto = aberto === id ? null : id; listar(); if (aberto) $(`.pedido[data-id="${id}"] .extras`)?.scrollIntoView({ block: 'nearest' }); }
+  function mais(id) { aberto = aberto === id ? null : id; semTrocar(() => { redesenhar(raiz()); if (aberto) $(`.pedido[data-id="${id}"] .extras`)?.scrollIntoView({ block: 'nearest' }); }); }
+  /** A pergunta abre por cima do botão: o segundo toque de um toque duplo não pode responder "sim" sozinho. */
+  const perguntar = (b) => (...texto) => {
+    const r = b.getBoundingClientRect(), segura = (e) => { if (e.detail && encosta(r, { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY })) e.stopImmediatePropagation(); };
+    janela.addEventListener('click', segura, true); setTimeout(() => janela.removeEventListener('click', segura, true), 400); return confirmar(...texto);
+  };
   async function tocar(b) {
     const p = achar(b.dataset.id), a = b.dataset.a; if (!p) return;
     if (a === 'imprimir') return imprimir(p, x.loja());
     if (a === 'codigos') return void abrir(html`<div class="topo"><h2>Senha ${p.senha}</h2><button class="b" data-fechar>Fechar</button></div><p class="nota">Leia os códigos na tela com o leitor do caixa.</p>${aDescontar(p) ? html`<p class="atencao">Dê desconto de <b>${reais(aDescontar(p))}</b> no caixa: o total no totem foi ${reais(p.total)}.</p>` : ''}<ol class="codigos">${codigos(p, x.loja().repetirCodigo)}</ol>`);
-    // Toque duplo: o cartão já saiu, e o segundo toque cairia no pedido que subiu para o lugar dele.
-    const r0 = b.getBoundingClientRect(), t = ultimoToque, quando = performance.now(), mesmoLugar = r0.left < t.right && r0.right > t.left && r0.top < t.bottom && r0.bottom > t.top;
-    if (quando - t.quando < 400 && mesmoLugar) return; ultimoToque = { quando, left: r0.left, right: r0.right, top: r0.top, bottom: r0.bottom };
+    if (trocados.get(`${p.id} ${a}`) > performance.now()) return; const confirmar = perguntar(b);
     if (a === 'cancelar' && !await confirmar(`Cancelar o pedido ${p.senha}?`, `${!p.pago || !p.total ? 'O cliente não será avisado.' : p.pagamento === 'pix' ? 'O Pix já foi pago. Cancelar aqui não devolve o dinheiro: faça a devolução no Mercado Pago ou no seu PDV.' : 'O cliente já pagou no caixa: devolva o dinheiro.'}${p.envio === 'enviado' ? ' O pedido já está no PDV: cancele lá também.' : p.envio === 'incerto' ? ' O pedido pode ter chegado ao PDV: confira e cancele lá também.' : ''}`, 'Cancelar o pedido')) return;
     if (a === 'concluir' && !p.pago && !await confirmar('Este pedido não foi pago. Concluir mesmo assim?', `Senha ${p.senha}, ${reais(p.total)}. Ele sai da lista sem marcar o pagamento.`, 'Concluir sem receber')) return;
     if (a === 'reenviar' && p.envio === 'incerto' && !await confirmar('O pedido já está no PDV?', 'O PDV recebeu este pedido e não respondeu. Procure por ele antes: se já estiver lá, enviar de novo cria outro igual.', 'Não está, enviar de novo')) return;
@@ -138,17 +151,19 @@ export function telaPedidos(x) {
     // O cartão mudou de coluna: quem usa teclado continua de onde estava, no título da coluna.
     if (coluna?.isConnected && document.activeElement === document.body && !janela.open) $('h2', coluna).focus({ preventScroll: true });
   }
+  // No teclado, o recado fica longe do cartão: o atalho de sempre também desfaz.
+  document.addEventListener('keydown', (e) => { const b = $('.desfazer button'); if (b && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !janela.open) { e.preventDefault(); b.click(); } });
   const FEITO = { receber: 'recebido', pronto: 'chamado', concluir: 'concluído' };
   let tira;
   function oferecer(p, a, ms) {
     $('.desfazer')?.remove(); clearTimeout(tira); const tela = raiz(); if (!ms || !FEITO[a] || !tela) return;
     const el = document.createElement('div'); el.className = 'desfazer'; el.setAttribute('role', 'status'); tela.append(el);
     // Dentro da região já na página: assim o leitor de tela anuncia.
-    pintar(el, html`<span><b>${p.senha}</b> ${FEITO[a]}.</span><button type="button">Desfazer</button>`);
+    pintar(el, html`<span><b>${p.senha}</b> ${FEITO[a]}.</span><button type="button" aria-keyshortcuts="Control+Z">Desfazer</button>`);
     const some = () => { clearTimeout(tira); el.remove(); }, contar = () => { clearTimeout(tira); tira = setTimeout(some, 8_000); }; contar();
     // Enquanto a pessoa está em cima dele, o recado espera, mas não além do prazo do servidor.
     const limite = Date.now() + ms - 1_000; for (const e of ['pointerenter', 'focusin']) el.addEventListener(e, () => { clearTimeout(tira); tira = setTimeout(some, Math.max(0, limite - Date.now())); }); for (const e of ['pointerleave', 'focusout']) el.addEventListener(e, contar);
-    $('button', el).onclick = async () => { some(); try { await api('POST', `${P}pedidos/${p.id}/desfazer`, {}); } catch (erro) { avisar(erro.message); } await x.atualizar(); const e = $(`.pedido[data-id="${p.id}"]`)?.closest('.etapa'); if (e && !e.classList.contains('na-aba')) { aba = e.dataset.etapa; listar(); } };
+    $('button', el).onclick = async () => { some(); try { await api('POST', `${P}pedidos/${p.id}/desfazer`, { acao: a }); } catch (erro) { avisar(erro.message); } await x.atualizar(); const e = $(`.pedido[data-id="${p.id}"]`)?.closest('.etapa'); if (e && !e.classList.contains('na-aba')) { aba = e.dataset.etapa; listar(); } };
   }
-  return { pagina, listar, alertas, dia: () => dia };
+  return { pagina, listar, alertas, dia: () => dia, rede: (ok) => { semRede = !ok; } };
 }

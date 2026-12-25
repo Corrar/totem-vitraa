@@ -213,7 +213,11 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
     const ver = (x: ReturnType<Pedidos['listar']>) => x.map((p) => pedidos.paraPainel(p, nomes));
     return { dia, hoje, pedidos: ver([...pedidos.listar(l.id, dia), ...(dia === hoje ? pedidos.deOntem(l.id, hoje) : [])]), problemas: ver(pedidos.comProblema(l.id)), agora: Date.now(), tvMuda: tvs(l.id).some((x) => x.som === false) };
   });
-  painel('POST', '/pedidos/:id/:acao', (c, l) => ({ ok: true, desfazMs: pedidos.agir(l.id, c.params.id, umDe(c.params.acao, 'Ação', ['concluir', 'cancelar', 'reenviar', 'ja-esta-no-pdv', 'receber', 'pronto', 'desfazer'] as const)) }));
+  painel('POST', '/pedidos/:id/:acao', async (c, l) => {
+    const acao = umDe(c.params.acao, 'Ação', ['concluir', 'cancelar', 'reenviar', 'ja-esta-no-pdv', 'receber', 'pronto', 'desfazer'] as const);
+    if (acao !== 'desfazer') return { ok: true, desfazMs: pedidos.agir(l.id, c.params.id, acao) };
+    pedidos.desfazer(l.id, c.params.id, umDe((await c.corpo()).acao, 'O que desfazer', ['receber', 'pronto', 'concluir'] as const)); return { ok: true, desfazMs: 0 };
+  });
 
   // ── Vínculo do aparelho ──
   rotas.em('POST', '/api/vinculo', async (c) => {

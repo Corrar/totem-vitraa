@@ -44,10 +44,14 @@ async function rota(quieta = false) {
 function menu() { const id = pagina(); pintar($('.menu'), html`<strong data-letra="${loja.nome.trim().slice(0, 1).toUpperCase()}">${loja.nome}</strong>${Object.entries(PAGINAS).map(([k, [t]]) => html`<a href="#/${k}" ${k === id ? 'aria-current=page' : ''}>${t}${k === 'pedidos' && problemas ? html`<span class="conta" aria-label="${problemas} com falha">${problemas}</span>` : ''}</a>`)}<button type="button">Sair</button>`); $('.menu button').onclick = async () => { await api('POST', P + 'sair', {}).catch(() => undefined); sair(); }; }
 addEventListener('hashchange', () => { busca = ''; void rota(); });
 /** `dados.pedidos` é sempre hoje (o do servidor); `dados.visto`, o dia que está na tela. */
-async function contar() { const r = await api('GET', P + 'pedidos'); if (!loja) return; r.recebidoEm = Date.now(); anunciar(r.pedidos); dados.pedidos = r; loja.hoje = r.hoje; if (!tela.dia()) dados.visto = r; problemas = r.problemas.length; if ($('.menu')) menu(); }
+let pedidas = 0, chegou = 0;
+// Resposta atrasada não vale mais que a nova: devolveria o pedido para a coluna de antes.
+async function contar() { const n = ++pedidas, r = await api('GET', P + 'pedidos'); if (!loja || n < chegou) return; chegou = n; r.recebidoEm = Date.now(); anunciar(r.pedidos); dados.pedidos = r; loja.hoje = r.hoje; if (!tela.dia()) dados.visto = r; problemas = r.problemas.length; if ($('.menu')) menu(); }
+let volta;
 async function atualizarPedidos() {
+  clearTimeout(volta);
   // Sessão vencida não pode parecer um dia sem movimento: volta para a tela de entrar.
-  try { await contar(); } catch (e) { if (e.status === 401 && loja) sair(); }
+  try { await contar(); tela.rede(true); } catch (e) { if (e.status === 401 && loja) sair(); else { tela.rede(false); volta = setTimeout(atualizarPedidos, 5_000); } }
   if (!loja) return; const dia = tela.dia();
   if (dia) { const r = await api('GET', `${P}pedidos?dia=${dia}`).catch(() => null); if (r && tela.dia() === dia) dados.visto = r; }
   if (pagina() === 'pedidos') tela.listar();
@@ -60,7 +64,7 @@ function ouvir() {
   // Conexão que voltou pode ter perdido pedido no meio.
   eventos.onopen = () => void atualizarPedidos();
   // O navegador desiste de vez quando o servidor responde com erro (atualizando, por exemplo): começa outra.
-  eventos.onerror = () => { if (eventos?.readyState === 2) { eventos = null; void atualizarPedidos(); setTimeout(() => { if (loja) ouvir(); }, 5_000); } };
+  eventos.onerror = () => { if (eventos?.readyState === 2) { eventos = null; void atualizarPedidos(); setTimeout(() => { if (loja) ouvir(); }, 5_000); } else void atualizarPedidos(); };
 }
 let som;
 function bipe() { if (localStorage.getItem('som') === '0') return; try { som ??= new AudioContext(); for (const [f, t] of [[880, 0], [1175, .16]]) { const o = som.createOscillator(), g = som.createGain(); o.frequency.value = f; g.gain.setValueAtTime(.15, som.currentTime + t); g.gain.exponentialRampToValueAtTime(.001, som.currentTime + t + .3); o.connect(g).connect(som.destination); o.start(som.currentTime + t); o.stop(som.currentTime + t + .3); } } catch { /* sem som */ } }

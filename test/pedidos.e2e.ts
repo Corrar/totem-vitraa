@@ -43,7 +43,7 @@ test('um botão por etapa; receber, chamar e entregar oferecem Desfazer, e a TV 
 test('não pago só conclui pelo Mais e com confirmação; o recado de desfazer sai sozinho', async () => {
   const { d, pedir } = await loja(); const { senha } = await pedir(2); const c = await painel(d), { p } = c; await p.locator('.pedido').waitFor();
   assert.deepEqual((await p.locator('.pedido button').allTextContents()), ['Recebi R$ 24,00'.replace(' 2', '\u00a02'), 'Mais']); await p.click('[data-mais]'); await p.click('text=Concluir sem receber'); await p.locator('dialog:has-text("Este pedido não foi pago. Concluir mesmo assim?")').waitFor(); await p.click('dialog >> text=Voltar'); assert.equal((await d.ok('GET', '/api/painel/pedidos')).pedidos[0].estado, 'confirmado');
-  await p.waitForTimeout(450); await p.click('text=Concluir sem receber'); await p.click('dialog [data-ok]'); await p.locator(`.desfazer:has-text("${senha} concluído")`).waitFor(); await p.locator('.desfazer').waitFor({ state: 'detached', timeout: 10_000 }); await p.click('.encerrados summary'); await p.locator('.feito:has-text("Não foi pago")').waitFor(); await fim(c);
+  await p.waitForTimeout(450); await p.click('text=Concluir sem receber'); await p.waitForTimeout(450); await p.click('dialog [data-ok]'); await p.locator(`.desfazer:has-text("${senha} concluído")`).waitFor(); await p.locator('.desfazer').waitFor({ state: 'detached', timeout: 10_000 }); await p.click('.encerrados summary'); await p.locator('.feito:has-text("Não foi pago")').waitFor(); await fim(c);
 });
 test('celular: abre em Preparar, abas de 48px presas no topo, e o toque duplo não pega o pedido seguinte', async () => {
   const { d, pedir } = await loja(); for (let i = 9; i > 0; i--) await pedir(i, i % 3 ? { pago: i } : {}); const c = await painel(d, 390, 844), { p } = c; await p.locator('[data-etapa=preparar] .pedido').first().waitFor();
@@ -80,5 +80,39 @@ test('TV: o som liga pelo OK do controle, a faixa não cobre senha, e o painel m
   const { d, pedir } = await loja(); await pedir(9, { pago: 8 }); const c = await painel(d), t = await tv(d); const som = t.p.locator('#som'); await som.waitFor(); assert.match(await som.innerText(), /OK no controle/);
   assert.ok((await som.boundingBox())!.y >= (await t.p.locator('.fazendo').boundingBox())!.y + (await t.p.locator('.fazendo').boundingBox())!.height - 1, 'fora da coluna'); await ate(() => t.p.evaluate(() => document.activeElement?.id === 'som')); await c.p.locator('.etapa .tag:has-text("TV sem som")').waitFor();
   await t.p.keyboard.press('Enter'); await som.waitFor({ state: 'hidden' }); await c.p.locator('.etapa .tag:has-text("TV sem som")').waitFor({ state: 'detached' }); await fim(c, t);
+});
+test('dois painéis, rede lenta e rede caída: o toque nunca pega o pedido que subiu, e a tela não mente', async () => {
+  const { d, pedir } = await loja(); const ps = []; for (let i = 8; i > 0; i--) ps.push(await pedir(i, { pago: i })); const um = await painel(d), outro = await painel(d, 390, 844), { p } = um; const pronto = (c: Tela) => c.p.locator('[data-etapa=preparar] [data-a=pronto]').first();
+  const faltam = async () => (await d.ok('GET', '/api/painel/pedidos')).pedidos.filter((x: any) => !x.prontoEm && x.estado === 'confirmado').length; await pronto(um).waitFor(); await pronto(outro).waitFor();
+  // O outro painel chamou o primeiro pedido, e o seguinte subiu para debaixo do dedo daqui.
+  const q = (await pronto(um).boundingBox())!;
+  /** Dentro da página, para não depender da pressa do robô: assim que o primeiro cartão sair, toca `ms` depois no mesmo lugar. */
+  const tocarQuandoSubir = (ms: number) => p.evaluate(([x, y, ms]) => { const w = window as any; w.pegou = null; const col = document.querySelector('[data-etapa=preparar] .pedidos')!, saiu = col.firstElementChild!; new MutationObserver((_m, o) => { if (saiu.isConnected) return; o.disconnect(); setTimeout(() => { const b = document.elementFromPoint(x!, y!) as HTMLElement; w.pegou = b.dataset.a; b.click(); }, ms); }).observe(col, { childList: true }); }, [q.x + 40, q.y + 20, ms]), pegou = () => ate(() => p.evaluate(() => (window as any).pegou === 'pronto'));
+  await tocarQuandoSubir(0);
+  await pronto(outro).click(); await p.locator('[data-etapa=chamados] .pedido').waitFor(); await pegou(); await p.waitForTimeout(500); assert.equal(await faltam(), 7);
+  // Rede lenta: o segundo toque vem bem depois do primeiro, mas logo que a lista andou.
+  await p.route('**/pronto', async (r) => { await new Promise((ok) => setTimeout(ok, 800)); await r.continue(); }); await tocarQuandoSubir(250); await p.mouse.click(q.x + 40, q.y + 20); await p.locator('[data-etapa=chamados] .pedido').nth(1).waitFor(); await pegou(); await p.waitForTimeout(1_100); assert.equal(await faltam(), 6); await p.unroute('**/pronto');
+  await p.mouse.click(q.x + 40, q.y + 20); await p.locator('[data-etapa=chamados] .pedido').nth(2).waitFor(); assert.equal(await faltam(), 5, 'passado o susto, o toque vale');
+  // Ctrl+Z faz o mesmo que o botão do recado.
+  await p.locator('.desfazer').waitFor(); await p.keyboard.press('Control+z'); await p.locator('.desfazer').waitFor({ state: 'detached' }); await ate(async () => (await faltam()) === 6); await ate(async () => (await naColuna(um, 'chamados')).length === 2);
+  // Uma resposta antiga que chega atrasada não devolve o pedido para a coluna de antes.
+  let segura = true; await p.route('**/api/painel/pedidos', async (r) => { if (!segura) return r.continue(); segura = false; const velha = await r.fetch(); await new Promise((ok) => setTimeout(ok, 1_500)); await r.fulfill({ response: velha }); }); await pedir(0, { pago: 0 }); await ate(() => !segura);
+  await p.waitForTimeout(300); await pronto(um).click(); await p.locator('[data-etapa=chamados] .pedido').nth(2).waitFor(); await p.waitForTimeout(1_700); assert.equal((await naColuna(um, 'chamados')).length, 3); await p.unroute('**/api/painel/pedidos');
+  // Sem rede, a tela diz; voltou, o aviso sai.
+  await um.ctx.setOffline(true); await pronto(um).click(); await p.locator('[data-rede]:visible').waitFor(); await p.locator('#recado:has-text("Sem conexão")').waitFor(); assert.equal(await pronto(um).isEnabled(), true); await um.ctx.setOffline(false); await p.locator('[data-rede]').waitFor({ state: 'hidden', timeout: 15_000 }); assert.equal(await faltam(), 6);
+  // Toque duplo em Cancelar: a pergunta abre por cima, e o segundo toque não responde por ninguém.
+  const m = outro.p; await m.waitForTimeout(500); await m.click('[data-etapa=preparar] [data-mais] >> nth=0'); const can = m.locator('[data-a=cancelar]:visible'); await can.click(); const alvo = (await m.locator('dialog [data-ok]').boundingBox())!; await m.waitForTimeout(450); await m.click('dialog >> text=Voltar');
+  await can.evaluate((e, y) => { const r = e.getBoundingClientRect(); scrollBy(0, r.top + r.height / 2 - y); }, alvo.y + 22); const c = (await can.boundingBox())!, [cx, cy] = [alvo.x + 60, c.y + 24]; await m.mouse.click(cx, cy); await m.locator('dialog [data-ok]').waitFor(); assert.equal(await m.evaluate(([x, y]) => Boolean((document.elementFromPoint(x!, y!) as HTMLElement).closest('[data-ok]')), [cx, cy]), true, 'o botão da pergunta caiu no mesmo lugar'); await m.mouse.click(cx, cy); await m.waitForTimeout(500); assert.equal(await m.locator('dialog[open]').count(), 1); assert.equal((await d.ok('GET', '/api/painel/pedidos')).pedidos.filter((x: any) => x.estado === 'cancelado').length, 0);
+  await m.mouse.click(cx, cy); await m.locator('dialog[open]').waitFor({ state: 'detached' }); await ate(async () => (await d.ok('GET', '/api/painel/pedidos')).pedidos.some((x: any) => x.estado === 'cancelado')); await fim(um, outro);
+});
+test('nada sai do cartão nem da TV: nome, preço e espera compridos, e poucas senhas prontas na tela pequena', async () => {
+  const { d, pedir } = await loja({ nome: 'Lanchonete e Hamburgueria do Seu Antônio Carlos' }); const x = await pedir(150, { pago: 135 }), y = await pedir(40, { pago: 39, pronto: 3 }), z = await pedir(30, { pago: 29, pronto: 9 }), w = await pedir(1600);
+  a.app.lojas.db.prepare('UPDATE pedidos SET nome = ?, total = 90009441, itens = json_set(itens, ?, ?) WHERE id IN (?, ?)').run('Wolfeschlegelsteinhausenbergerdorff', '$[0].nome', 'Hambúrguer com Supercalifragilisticoespialidosíssimo molho da casa', x.id, w.id);
+  for (const [L, A] of [[390, 844], [768, 1024], [1100, 700], [1366, 768], [1920, 1080]]) {
+    const c = await painel(d, L, A); await c.p.locator('.pedido:visible').first().waitFor(); await c.p.waitForTimeout(200); await c.p.locator('[data-mais]:visible').first().click();
+    assert.deepEqual(await c.p.evaluate(() => [...document.querySelectorAll<HTMLElement>('.quadro .pedido *')].filter((e) => { const r = e.getBoundingClientRect(), k = e.closest('.pedido')!, q = k.getBoundingClientRect(), s = getComputedStyle(k); return r.width && (r.right > q.right - parseFloat(s.paddingRight) + .5 || r.left < q.left + parseFloat(s.paddingLeft) - .5); }).map((e) => e.className || e.tagName)), [], `${L}x${A}`); assert.equal(await c.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); await fim(c);
+  }
+  const t = await tv(d, 390, 844); await t.p.waitForTimeout(400); assert.deepEqual(await t.p.locator('.prontos .senha').allTextContents(), [y.senha, z.senha], 'as duas cabem: ninguém vira "e mais 1"'); assert.equal(await t.p.locator('li.mais').count(), 0);
+  const [lg, al] = await t.p.evaluate(() => { const s = getComputedStyle(document.querySelector('header strong')!, '::before'); return [parseFloat(s.width), parseFloat(s.height)]; }); assert.ok(Math.abs(lg! - al!) < 1, `a letra da loja fica quadrada: ${lg}x${al}`); await fim(t);
 });
 });
