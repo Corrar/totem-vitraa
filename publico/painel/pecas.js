@@ -19,6 +19,11 @@ export function avisar(m, acao) {
 // O recado é do que acabou de acontecer: numa página nova, ou com outro envio a caminho, ele só tapa.
 addEventListener('hashchange', calar); document.addEventListener('submit', calar, true);
 export const icone = (tracos) => html`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${bruto(tracos)}</svg>`;
+/** Refaz um pedaço da tela sem tirar o foco de quem anda pelo teclado: volta para o mesmo botão, agora novo. */
+export function semPerderFoco(el, refazer) {
+  const a = el.contains(document.activeElement) ? document.activeElement : null, k = a && ['disp', 'editar', 'acabou', 'nome', 'tira', 'imp'].find((x) => x in a.dataset), volta = a?.type === 'search' ? '[type=search]' : k && `[data-${k}="${a.dataset[k]}"]`;
+  refazer(); if (volta) $(volta, el)?.focus({ preventScroll: true });
+}
 export const emReais = (c) => (c / 100).toFixed(2).replace('.', ',');
 export const hora = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 export const quando = (ms) => (ms ? new Date(ms).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca');
@@ -26,18 +31,23 @@ export const campo = (rotulo, nome, valor = '', x = {}) => html`<label>${rotulo}
 export const marca = (rotulo, nome, ligado) => html`<label class="marca"><input type="checkbox" name="${nome}" ${ligado ? 'checked' : ''}>${rotulo}</label>`;
 export const lista = (rotulo, nome, valor, opcoes, ajuda) => html`<label>${rotulo}${ajuda ? html`<small>${ajuda}</small>` : ''}<select name="${nome}">${opcoes.map(([v, t]) => html`<option value="${v}" ${String(v) === String(valor ?? '') ? 'selected' : ''}>${t}</option>`)}</select></label>`;
 
-/** Liga um formulário: trava o botão, mostra o erro no próprio formulário. */
+/** Liga um formulário: um envio por vez, mesmo com dois botões de salvar, e o erro no próprio formulário (no rodapé fixo, se houver, para não ficar atrás dele). */
 export function formulario(f, enviar) {
+  let indo = false;
   f.addEventListener('submit', async (e) => {
-    e.preventDefault(); const b = e.submitter ?? $('button:not([type=button])', f); f.querySelector('.falha')?.remove(); if (b) b.disabled = true;
-    try { await enviar(Object.fromEntries(new FormData(f)), f, b); } catch (erro) { calar(); const p = document.createElement('p'); p.className = 'falha'; p.setAttribute('role', 'alert'); p.textContent = erro.message; f.append(p); p.scrollIntoView({ block: 'nearest' }); if (erro.status === 401) aoSair(); } finally { if (b) b.disabled = false; }
+    e.preventDefault(); if (indo) return; indo = true; const b = e.submitter ?? $('button:not([type=button])', f); f.querySelector('.falha')?.remove(); if (b) b.disabled = true;
+    try { await enviar(Object.fromEntries(new FormData(f)), f, b); } catch (erro) { calar(); const pe = $('.rodape', f), p = document.createElement(pe ? 'span' : 'p'); p.className = 'falha'; p.setAttribute('role', 'alert'); p.textContent = erro.message; if (pe) pe.prepend(p); else f.append(p); p.scrollIntoView({ block: 'nearest' }); if (erro.status === 401) aoSair(); } finally { indo = false; if (b) b.disabled = false; }
   });
 }
 /** `jeito`, no celular: vazio enche a tela; 'pergunta' e 'folha' sobem de baixo, para o que é curto. */
 export function abrir(m, jeito = '') { calar(); janela.dataset.jeito = jeito; pintar(janela, m); janela.setAttribute('aria-label', $('h2', janela)?.textContent ?? ''); if (!janela.open) janela.showModal(); return janela; }
 export const fechar = () => janela.open && janela.close();
-/** Pergunta de confirmação; resolve com true ou false. */
-export function confirmar(titulo, texto, acao) { return new Promise((ok) => { abrir(html`<h2>${titulo}</h2><p class="nota">${texto}</p><p class="fila"><button class="b p" data-ok>${acao}</button><button class="b" data-fechar>Voltar</button></p>`, 'pergunta'); $('[data-ok]', janela).onclick = () => { ok(true); fechar(); }; janela.addEventListener('close', () => ok(false), { once: true }); }); }
+/** Pergunta de confirmação; resolve com true ou false. Feita de dentro de uma janela, "Voltar" devolve a janela como estava, com o que já foi digitado. */
+export function confirmar(titulo, texto, acao) { return new Promise((ok) => {
+  const antes = janela.open ? { nos: [...janela.childNodes], jeito: janela.dataset.jeito, nome: janela.getAttribute('aria-label'), y: janela.scrollTop, foco: document.activeElement } : null;
+  abrir(html`<h2>${titulo}</h2><p class="nota">${texto}</p><p class="fila"><button class="b p" data-ok>${acao}</button><button class="b" data-fechar>Voltar</button></p>`, 'pergunta'); $('[data-ok]', janela).onclick = () => { ok(true); fechar(); }; janela.addEventListener('close', () => ok(false), { once: true });
+  if (antes) { const voltar = (e) => { e.preventDefault(); e.stopPropagation(); janela.oncancel = null; janela.dataset.jeito = antes.jeito; janela.setAttribute('aria-label', antes.nome); janela.replaceChildren(...antes.nos); janela.scrollTop = antes.y; antes.foco?.focus({ preventScroll: true }); ok(false); }; $('[data-fechar]', janela).onclick = voltar; janela.oncancel = voltar; janela.addEventListener('close', () => { janela.oncancel = null; }, { once: true }); }
+}); }
 janela.addEventListener('click', (e) => { if (e.target.closest('[data-fechar]')) fechar(); });
 // O "voltar" do celular troca de página: a janela da página anterior não pode ficar por cima da nova.
 addEventListener('hashchange', fechar);

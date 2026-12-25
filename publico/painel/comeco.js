@@ -3,11 +3,13 @@ import { $, api, html, pintar } from '/comum/util.js';
 import { ICONES } from '/totem/icones.js';
 import { abrir, icone, janela } from '/painel/pecas.js';
 
-const P = '/api/painel/'; let ultimo = null, vendendo = null;
+const P = '/api/painel/'; let ultimo = null, vendendo = null, faltava = false;
 /** Põe o bloco embaixo do título da página de Pedidos. `#/pedidos?teste` abre também o passo a passo do pedido de teste. */
 export async function comeco(c, loja) {
   ultimo = { c, loja }; const teste = location.hash.split('?')[1] === 'teste'; if (vendendo === loja.email && !teste) return;
   const f = await api('GET', P + 'comeco').catch(() => null); if (!f || ultimo?.c !== c) return;
+  // A conexão caiu bem na hora do teste e o aviso ao vivo se perdeu: a contagem conta que chegou.
+  if (faltava && f.pedidos) chegou();
   if (teste && location.hash.split('?')[1] === 'teste') { history.replaceState(null, '', '#/pedidos'); pedidoDeTeste(loja, f); }
   const velho = $('.comeco', c), pode = f.produtos > 0 && f.aparelhos > 0; if (pode && f.pedidos) { vendendo = loja.email; velho?.remove(); return; }
   const passos = [
@@ -24,10 +26,14 @@ export async function comeco(c, loja) {
 }
 /** Chegou pedido, produto ou aparelho: os passos se marcam sozinhos, e o teste que estava esperando comemora. */
 export function releComeco(pedidoNovo) {
-  if (pedidoNovo && janela.open && $('[data-teste]', janela)) abrir(html`<h2>Chegou!</h2><p class="nota">É assim que cada pedido aparece, com som. Agora toque em <b>Cancelar</b> no pedido, para o teste não entrar nas suas contas.</p><p class="fila"><button type="button" class="b p" data-fechar>Ver o pedido</button></p>`, 'pergunta');
+  if (pedidoNovo) chegou();
   if (ultimo?.c.isConnected) void comeco(ultimo.c, ultimo.loja);
 }
-function pedidoDeTeste(loja, { produtos, aparelhos }) {
+function chegou() {
+  faltava = false; if (janela.open && $('[data-teste]', janela)) abrir(html`<h2>Chegou!</h2><p class="nota">É assim que cada pedido aparece, com som. Agora toque em <b>Cancelar</b> no pedido, para o teste não entrar nas suas contas.</p><p class="fila"><button type="button" class="b p" data-fechar>Ver o pedido</button></p>`, 'pergunta');
+}
+function pedidoDeTeste(loja, { produtos, aparelhos, pedidos }) {
+  faltava = !pedidos;
   const falta = !produtos ? ['Antes, cadastre um produto', 'O totem precisa de pelo menos um para vender.', loja.soDoPdv ? '#/conexao' : '#/produtos?novo', loja.soDoPdv ? 'Conferir a conexão' : 'Novo produto'] : !aparelhos ? ['Antes, ligue o totem', 'O pedido de teste é feito nele, como um cliente faria.', '#/aparelhos', 'Vincular um aparelho'] : null;
   if (falta) return void abrir(html`<h2>${falta[0]}</h2><p class="nota">${falta[1]}</p><p class="fila"><a class="b p" href="${falta[2]}">${falta[3]}</a><button type="button" class="b" data-fechar>Voltar</button></p>`, 'pergunta');
   abrir(html`<h2>Faça um pedido de teste</h2><ol class="passos" data-teste><li>No totem, toque na tela e escolha um produto.</li><li>${loja.caixa ? 'Siga até o fim e escolha pagar no caixa.' : 'Siga até o fim e pague. O Pix é de verdade: escolha um produto barato.'}</li><li>O pedido aparece aqui, com som.</li></ol><p class="esperando" role="status">Esperando o pedido…</p><p class="fila"><button type="button" class="b" data-fechar>Fechar</button></p>`, 'pergunta');

@@ -21,7 +21,7 @@ const grupo = (g, i) => { const [atual, r] = regras(g); return html`<fieldset cl
     ${lista('O cliente pode escolher', 'regra', atual, r)}
     <details ${g.aberto ? 'open' : ''}><summary>Ajustar</summary><div class="lado-a-lado"><label>No mínimo<input data-min type="number" inputmode="numeric" min="0" max="${g.opcoes.length}" value="${g.min}"></label><label>No máximo<input data-max type="number" inputmode="numeric" min="1" max="${g.opcoes.length}" value="${g.max}"></label></div></details></fieldset>`; };
 
-/** `cat` é o catálogo da página; `refazer(quieta)` atualiza a lista atrás da janela; `categoria`, a do produto cadastrado logo antes. */
+/** `cat` é o catálogo da página; `refazer()` atualiza a lista atrás da janela; `categoria`, a do produto cadastrado logo antes. */
 export function editarProduto(p, { cat, refazer, categoria = '' }) {
   const deFora = Boolean(p?.externo); let grupos = structuredClone(p?.adicionais ?? []).map((g) => ajeitar({ ...g, todas: !g.min && g.max >= g.opcoes.length }));
   // Código por opção só interessa a quem cobra lendo código. Quem nunca cadastrou um não precisa ver o campo.
@@ -68,7 +68,7 @@ export function editarProduto(p, { cat, refazer, categoria = '' }) {
   // Foto nova começa sempre pela tentativa de recorte: o "não" valia só para a anterior.
   f.elements.foto.onchange = () => { f.elements.recortar.checked = true; f.elements.furos.checked = false; return verFoto(); }; f.elements.recortar.onchange = f.elements.furos.onchange = verFoto;
   // A venda mudou a contagem com a janela aberta: ao fechar, a lista se atualiza, e abrir de novo mostra o número certo.
-  const mudar = (corpo) => api('PATCH', `${P}produtos/${salvo}`, corpo).catch((e) => { if (e.codigo === 'ESTOQUE_MUDOU') janela.addEventListener('close', () => void refazer(true), { once: true }); throw e; });
+  const mudar = (corpo) => api('PATCH', `${P}produtos/${salvo}`, corpo).catch((e) => { if (e.codigo === 'ESTOQUE_MUDOU') janela.addEventListener('close', () => void refazer(), { once: true }); throw e; });
   /** A categoria escrita aqui mesmo: se já existe com esse nome, é ela; se não, nasce agora. */
   const categoriaDe = async (d) => {
     if (d.categoriaId !== NOVA) return d.categoriaId || null; const nome = d.categoriaNova.trim(); if (!nome) throw new Error('Escreva o nome da categoria.');
@@ -84,7 +84,7 @@ export function editarProduto(p, { cat, refazer, categoria = '' }) {
     if (!deFora) { ler(); const corpo = { ...daqui, nome: d.nome, preco: emCentavos(d.preco), codigo: d.codigo.trim() || null, descricao: d.descricao, adicionais: grupos.map(({ id, nome, min, max, opcoes }) => ({ id, nome, min, max, opcoes: opcoes.map(({ texto, ...o }) => ({ ...o, preco: emCentavos(texto || '0') })) })) }; corpo.categoriaId = categoriaId = await categoriaDe(d); if (salvo) await mudar(corpo); else salvo = (await api('POST', P + 'produtos', corpo)).id; }
     if (p) p.estoque = resta; // se a foto falhar, a próxima tentativa parte do que já ficou salvo
     if (foto) await api('PUT', `${P}produtos/${salvo}/imagem${solta ? '?recorte=1' : ''}`, foto, { tipo: foto.type, tempo: 60_000 });
-    if (outro) { void refazer(true); editarProduto(null, { cat, refazer, categoria: categoriaId ?? '' }); avisar(`${d.nome.trim()} já está no totem. Agora, o próximo.`); return; }
+    if (outro) { void refazer(); editarProduto(null, { cat, refazer, categoria: categoriaId ?? '' }); avisar(`${d.nome.trim()} já está no totem. Agora, o próximo.`); return; }
     fechar(); avisar(p ? 'Salvo.' : `Salvo. ${d.nome.trim()} já está no totem.`); refazer();
   });
 }

@@ -7,7 +7,7 @@ import { menuDeBaixo } from '/painel/menu.js';
 import { numeros } from '/painel/numeros.js';
 import { editarProduto } from '/painel/produto.js';
 import { promocoes } from '/painel/promocoes.js';
-import { abrir, avisar, campo, confirmar, fechar, formulario, hora, horarioDito, horarios, icone, janela, lista, marca, quando, quandoSair } from '/painel/pecas.js';
+import { abrir, avisar, campo, confirmar, fechar, formulario, hora, horarioDito, horarios, icone, janela, lista, marca, quando, quandoSair, semPerderFoco } from '/painel/pecas.js';
 import { ICONES } from '/totem/icones.js';
 
 const app = $('#app');
@@ -42,11 +42,11 @@ async function rota(quieta = false) {
   if (!$('.casca')) { pintar(app, html`<div class="casca"><nav class="menu" aria-label="Painel"></nav><main class="conteudo"></main><nav class="baixo" aria-label="Atalhos"></nav></div>`); }
   menu();
   const c = $('.conteudo'); if (quieta !== true) c.replaceChildren(); document.title = `${PAGINAS[id][0]} · ${loja.nome}`;
-  try { const alvo = document.createElement('div'); alvo.style.display = 'contents'; await PAGINAS[id][1](alvo); if (minha === vez) { const foco = document.activeElement, volta = foco?.matches('.conteudo [type=search]') ? '[type=search]' : foco?.closest('.conteudo') && foco.dataset.disp ? `[data-disp="${foco.dataset.disp}"]` : null; c.replaceChildren(alvo); if (volta) $(volta, c)?.focus({ preventScroll: true }); } } catch (e) { if (e.status === 401) return sair(); if (minha === vez) pintar(c, html`<p class="falha">${e.message}</p>`); }
+  try { const alvo = document.createElement('div'); alvo.style.display = 'contents'; await PAGINAS[id][1](alvo); if (minha === vez) semPerderFoco(c, () => c.replaceChildren(alvo)); } catch (e) { if (e.status === 401) return sair(); if (minha !== vez) return; /* a rede piscou numa atualização: a tela que já está lá vale mais que o erro no lugar dela */ if (quieta === true && c.firstChild) avisar(e.message); else pintar(c, html`<p class="falha">${e.message}</p>`); }
 }
 function menu() { const id = pagina(); pintar($('.menu'), html`<strong data-letra="${loja.nome.trim().slice(0, 1).toUpperCase()}">${loja.nome}</strong>${Object.entries(PAGINAS).map(([k, [t]]) => html`<a href="#/${k}" ${k === id ? 'aria-current=page' : ''}>${t}${k === 'pedidos' && problemas ? html`<span class="conta" aria-label="${problemas} com falha">${problemas}</span>` : ''}</a>`)}<button type="button">Sair</button>`); $('.menu button').onclick = despedir; menuDeBaixo($('.baixo'), { id, loja: loja.nome, nomes: Object.fromEntries(Object.entries(PAGINAS).map(([k, [t]]) => [k, t])), falhas: problemas, abertos: dados.pedidos?.pedidos.filter((p) => p.estado === 'confirmado').length ?? 0, sair: despedir }); }
 async function despedir() { await api('POST', P + 'sair', {}).catch(() => undefined); sair(); }
-addEventListener('hashchange', () => { busca = ''; soAcabou = false; void rota(); });
+addEventListener('hashchange', () => { busca = ''; soAcabou = false; mexendo.clear(); void rota(); });
 /** `dados.pedidos` é sempre hoje (o do servidor); `dados.visto`, o dia que está na tela. */
 async function contar() { const r = await api('GET', P + 'pedidos'); if (!loja) return; anunciar(r.pedidos); dados.pedidos = r; loja.hoje = r.hoje; if (!diaVisto) dados.visto = r; problemas = r.problemas.length; if ($('.menu')) menu(); }
 async function atualizarPedidos() {
@@ -56,13 +56,15 @@ async function atualizarPedidos() {
   if (dia) { const r = await api('GET', `${P}pedidos?dia=${dia}`).catch(() => null); if (r && diaVisto === dia) dados.visto = r; }
   if (pagina() === 'pedidos') listarPedidos();
 }
+// Mudou em outro painel com uma janela aberta aqui: a lista atrás dela se acerta quando a janela fecha.
+let atrasada = false; janela.addEventListener('close', () => { if (atrasada && loja && pagina() === 'produtos') void rota(true); atrasada = false; });
 function ouvir() {
   if (eventos) return; eventos = new EventSource(P + 'eventos'); let t;
   eventos.addEventListener('pedido', (e) => { const { novo, id } = JSON.parse(e.data); if (novo) novos.add(id); clearTimeout(t); t = setTimeout(atualizarPedidos, 150); });
-  eventos.addEventListener('loja', async () => { loja = await lerLoja().catch(() => loja); if (pagina() === 'aparelhos') relerAparelhos(); else if (pagina() === 'produtos' && !janela.open) rota(true); });
+  eventos.addEventListener('loja', async () => { loja = await lerLoja().catch(() => loja); if (pagina() === 'aparelhos') relerAparelhos(); else if (pagina() === 'produtos') { if (janela.open) atrasada = true; else rota(true); } });
   eventos.addEventListener('pedido', (e) => releComeco(JSON.parse(e.data).novo)); eventos.addEventListener('loja', () => releComeco());
   // Conexão que voltou pode ter perdido pedido no meio.
-  eventos.onopen = () => void atualizarPedidos();
+  eventos.onopen = () => { void atualizarPedidos(); releComeco(); };
   // O navegador desiste de vez quando o servidor responde com erro (atualizando, por exemplo): começa outra.
   eventos.onerror = () => { if (eventos?.readyState === 2) { eventos = null; void atualizarPedidos(); setTimeout(() => { if (loja) ouvir(); }, 5_000); } };
 }
@@ -123,12 +125,14 @@ function cartaoPedido(p) {
 
 // ── Produtos ──
 const CAMERA = '<path d="M9 4h6l1.5 2.5H19a2.5 2.5 0 0 1 2.5 2.5v8.5A2.5 2.5 0 0 1 19 20H5a2.5 2.5 0 0 1-2.5-2.5V9A2.5 2.5 0 0 1 5 6.5h2.5ZM15.5 13a3.5 3.5 0 1 1-7 0a3.5 3.5 0 0 1 7 0"/>';
+/** Produtos com a chave a caminho do servidor: o segundo toque de um toque duplo não conta. */
+const mexendo = new Set();
 const vende = (p) => p.disponivel && !p.pausado && p.estoque !== 0;
 /** A chave diz o estado por escrito: "À venda" ou "Acabou". */
 const chave = (p) => html`<label class="chave"><input type="checkbox" role="switch" data-disp="${p.id}" ${vende(p) ? 'checked' : ''} aria-label="À venda: ${p.nome}"><span class="trilho" aria-hidden="true"></span><span class="dito" aria-hidden="true">${vende(p) ? 'À venda' : 'Acabou'}</span></label>`;
 async function produtos(c) {
   const cat = dados.catalogo = await api('GET', P + 'catalogo'); const deFora = loja.importa, tem = cat.produtos.length > 0;
-  const editar = (p, x = {}) => editarProduto(p, { cat, refazer: rota, ...x });
+  const editar = (p, x = {}) => editarProduto(p, { cat, refazer: () => rota(true), ...x });
   pintar(c, html`<div class="topo"><h1>Produtos</h1><div class="fila">${deFora ? html`<button class="b p" data-sinc>Atualizar agora</button>` : ''}${loja.soDoPdv || (!tem && !deFora) ? '' : html`<button class="b ${deFora ? '' : 'p'}" data-novo>Novo produto</button><button class="b" data-planilha>Importar planilha</button>`}<button class="b" data-categorias>${loja.soDoPdv ? 'Horário das categorias' : 'Categorias'}</button></div></div>
     ${deFora ? html`<p class="${loja.sincronia?.erro ? 'falha' : 'nota'}">${loja.sincronia?.erro ? `A última atualização falhou: ${loja.sincronia.erro}` : `Os produtos vêm do seu PDV. Preço, nome e adicionais mudam lá.${loja.soDoPdv ? '' : ' O que você cadastra aqui aparece junto, e dá lugar ao do PDV quando o código é o mesmo.'} Última atualização: ${quando(loja.sincronia?.em)}.`}</p>` : ''}
     ${tem ? html`<div class="procura"><input type="search" placeholder="Procurar por nome ou código" aria-label="Procurar"><button type="button" class="b" data-acabou hidden></button></div><div class="bloco rolar"><table class="produtos"><thead><tr><th></th><th>Produto</th><th class="p-cat">Categoria</th><th class="p-cod">Código</th><th class="fim">Preço</th><th>No totem</th><th></th></tr></thead><tbody></tbody></table></div>`
@@ -151,7 +155,8 @@ async function produtos(c) {
     const procura = $('[type=search]', c); procura.value = busca; listar(); procura.oninput = () => { busca = procura.value; listar(); }; filtro.onclick = () => { soAcabou = !soAcabou; listar(); };
     corpo.onchange = async (e) => {
       const i = e.target.closest('[data-disp]'); if (!i) return; const p = achar(i.dataset.disp), l = i.closest('tr'), mostrar = () => { i.checked = vende(p); l.classList.toggle('fora', !vende(p)); $('.dito', l).textContent = vende(p) ? 'À venda' : 'Acabou'; contarFora(); };
-      try { await vender(p, i.checked); } catch (erro) { avisar(erro.message); } mostrar();
+      if (mexendo.has(p.id)) { i.checked = !i.checked; return; }
+      mexendo.add(p.id); try { await vender(p, i.checked); } catch (erro) { avisar(erro.message); } mostrar(); setTimeout(() => mexendo.delete(p.id), 400);
     };
     corpo.onclick = (e) => { const b = e.target.closest('[data-editar]'); if (b) editar(achar(b.dataset.editar)); };
   }
@@ -198,7 +203,7 @@ async function aparelhos(c) {
   const ver = async () => {
     const r = await api('GET', P + 'aparelhos'); as = r.aparelhos.map((a) => ({ ...a, velho: a.criadoEm < r.agora - 600_000 }));
     const m = html`${as.length ? html`<div class="bloco rolar"><table class="fichas-cel"><thead><tr><th>Letra</th><th>Nome</th><th>Situação</th><th>Impressora</th><th></th></tr></thead><tbody>${as.map((a) => html`<tr><td class="a-letra"><b>${a.tipo === 'senhas' ? 'TV' : a.letra}</b></td><td class="a-nome"><b>${a.nome}</b></td><td class="a-situacao">${situacao(a)}</td><td class="a-imprime">${a.tipo === 'senhas' ? '' : html`<label class="marca"><input type="checkbox" data-imp="${a.id}" ${a.imprime ? 'checked' : ''}>Imprime</label>`}</td><td class="a-acoes fim"><button class="b m" data-nome="${a.id}">Renomear</button> <button class="b m perigo" data-tira="${a.id}">Desvincular</button></td></tr>`)}</tbody></table></div><p class="nota">A letra abre a senha: o primeiro pedido do dia no aparelho A é A001. Assim duas telas nunca dão a mesma senha.</p>` : ''}`;
-    if (String(m) !== visto) { visto = String(m); pintar(ligados, m); } if (novo) pronto();
+    if (String(m) !== visto) { visto = String(m); semPerderFoco(ligados, () => pintar(ligados, m)); } if (novo) pronto();
   };
   const pronto = () => {
     const a = as.find((x) => x.id === novo.id); if (!a) return vincular(); const tv = a.tipo === 'senhas';

@@ -20,7 +20,7 @@ test('primeiro acesso: o bloco guia até o primeiro pedido e some sozinho', asyn
   await p.locator('.comeco:has-text("0 de 4")').waitFor(); assert.equal(await p.locator('.comeco li').count(), 4); assert.ok(await p.locator('.comeco >> text=Receber por Pix').isVisible());
   await p.click('.comeco >> text=Novo produto'); await p.fill('dialog [name=nome]', 'X-Tudo'); await p.fill('dialog [name=preco]', '20'); await p.click('dialog .rodape >> text="Salvar"'); await p.locator('.p-nome:has-text("X-Tudo")').waitFor();
   await p.click('.baixo >> text=Pedidos'); await p.locator('.comeco li.feito:has-text("Cadastre seus produtos")').waitFor(); await p.click('.comeco li:has-text("Ligue o totem") a');
-  const t = a.cliente(), { codigo } = await t.ok('POST', '/api/vinculo', {}); await p.fill('[name=codigo]', codigo); await p.click('button:text-is("Vincular")'); await p.locator('.vinculado:has-text("ligando")').waitFor(); await p.locator('.a-situacao:has-text("Ligando…")').waitFor(); assert.equal(await p.locator('text=visto nunca').count(), 0);
+  const t = a.cliente(), { codigo } = await t.ok('POST', '/api/vinculo', {}); await p.fill('.conteudo [name=codigo]', codigo); await p.click('button:text-is("Vincular")'); await p.locator('.vinculado:has-text("ligando")').waitFor(); await p.locator('.a-situacao:has-text("Ligando…")').waitFor(); assert.equal(await p.locator('text=visto nunca').count(), 0);
   // O totem abriu: a tela muda sem recarregar e sem ninguém tocar nela.
   await t.ok('GET', '/api/vinculo'); await t.ok('GET', '/api/totem/estado'); await p.locator('.vinculado:has-text("Pronto: Entrada está ligado.")').waitFor(); await p.locator('.a-situacao:has-text("Ligado")').waitFor(); assert.match(await p.locator('.vinculado').innerText(), /começam com A/);
   await p.click('text=Fazer um pedido de teste'); await p.locator('dialog:has-text("Esperando o pedido")').waitFor(); const [x] = await produtosDe(d);
@@ -57,7 +57,7 @@ test('formulário: adicional novo entra no máximo, escolha obrigatória fica em
 test('recado: some ao mudar de página, ao enviar formulário, e nunca fica junto de um erro', async () => {
   const d = await a.loja('Recado'); await d.ok('POST', '/api/painel/produtos', { nome: 'Suco', preco: 900 }); const { ctx, p } = await painel(d, 'produtos', MESA), recado = p.locator('#recado'); const pausar = async () => { await p.locator('[data-disp]').click(); await recado.waitFor(); };
   await pausar(); await p.evaluate(() => { location.hash = '#/aparelhos'; }); await p.locator('h1:has-text("Aparelhos")').waitFor(); assert.equal(await recado.isVisible(), false);
-  await p.evaluate(() => { location.hash = '#/produtos'; }); await pausar(); await p.evaluate(() => { location.hash = '#/aparelhos'; }); await p.fill('[name=codigo]', '000000'); await p.click('button:text-is("Vincular")'); await p.locator('.falha').waitFor(); assert.equal(await recado.isVisible(), false);
+  await p.evaluate(() => { location.hash = '#/produtos'; }); await pausar(); await p.evaluate(() => { location.hash = '#/aparelhos'; }); await p.fill('.conteudo [name=codigo]', '000000'); await p.click('button:text-is("Vincular")'); await p.locator('.falha').waitFor(); assert.equal(await recado.isVisible(), false);
   await p.evaluate(() => { location.hash = '#/loja'; }); await p.click('[data-loja] .b.p'); await p.locator('#recado:has-text("Salvo")').waitFor(); await calado(p); await ctx.close();
 });
 test('barra de baixo: leva às páginas, mostra onde estou e guarda o resto em Mais', async () => {
@@ -67,6 +67,30 @@ test('barra de baixo: leva às páginas, mostra onde estou e guarda o resto em M
   await p.click('.folha-menu >> text=Pix'); await p.locator('h1:has-text("Pix")').waitFor(); assert.equal(await p.locator('dialog').isVisible(), false); assert.match(await atual.innerText(), /Mais/);
   const link = p.locator('.passos a'); assert.equal(await link.getAttribute('target'), '_blank'); assert.match((await link.getAttribute('rel'))!, /noopener/);
   await p.click('.baixo button'); await p.click('.folha-menu >> text=Sair'); await p.locator('.entrada').waitFor(); assert.deepEqual(erros, []); await ctx.close();
+});
+test('dedo apressado, dois painéis e rede que cai: nada dobra, nada envelhece na tela e nada do que foi digitado se perde', async () => {
+  const d = await a.loja('Apressada'); for (let i = 1; i <= 40; i++) await d.ok('POST', '/api/painel/produtos', { nome: `Produto ${String(i).padStart(2, '0')}`, preco: 100 * i });
+  const { ctx, p, erros } = await painel(d, 'produtos', CELULAR), ficha = (n: string) => p.locator(`tbody tr:has-text("${n}")`), abrirFicha = (n: string) => ficha(n).locator('[data-editar]').click({ position: { x: 100, y: 40 } }), um = async (n: string) => (await produtosDe(d)).find((x: any) => x.nome === n);
+  await p.route('**/api/painel/produtos**', async (r) => { if (r.request().method() !== 'GET') await new Promise((ok) => setTimeout(ok, 200)); await r.continue(); });
+  // Toque duplo na chave vale um, e "Desfazer" desfaz mesmo.
+  const s = ficha('Produto 03').locator('[data-disp]'); await s.click(); await s.click(); await p.locator('#recado:has-text("Produto 03 saiu do totem.")').waitFor(); await p.waitForTimeout(500); assert.equal((await um('Produto 03')).disponivel, 0); await p.click('#recado >> text=Desfazer'); await ficha('Produto 03').locator('text=À venda').waitFor(); assert.equal((await um('Produto 03')).disponivel, 1);
+  // Os dois botões de salvar quase juntos: um produto só.
+  await p.click('[data-novo]'); await p.fill('dialog [name=nome]', 'Único'); await p.fill('dialog [name=preco]', '5'); await p.evaluate(() => { for (const b of document.querySelectorAll<HTMLElement>('.rodape button')) b.click(); }); await p.locator('dialog').waitFor({ state: 'hidden' }); await ficha('Único').waitFor(); assert.equal((await produtosDe(d)).filter((x: any) => x.nome === 'Único').length, 1);
+  // Salvou o 35: a lista continua onde estava.
+  await p.evaluate(() => scrollTo(0, 2500)); await abrirFicha('Produto 35'); await p.fill('dialog [name=preco]', '7'); await p.click('dialog .rodape >> text="Salvar"'); await ficha('Produto 35').locator('text=R$ 7,00').waitFor(); assert.ok(await p.evaluate(() => scrollY) > 2000, 'não volta para o começo da lista');
+  // "Apagar" e depois "Voltar", ou Esc: o formulário volta com o que foi escrito.
+  await abrirFicha('Produto 35'); await p.fill('dialog [name=descricao]', 'com molho'); await p.click('dialog [data-apagar]'); await p.click('dialog >> text=Voltar'); assert.equal(await p.inputValue('dialog [name=descricao]'), 'com molho'); await p.click('dialog [data-apagar]'); await p.locator('dialog h2:has-text("Apagar")').waitFor(); await p.keyboard.press('Escape'); assert.equal(await p.inputValue('dialog [name=descricao]'), 'com molho');
+  // Sem rede, o erro aparece inteiro, em cima dos botões; e o outro painel tirou um produto nesse meio-tempo.
+  await d.ok('PATCH', `/api/painel/produtos/${(await um('Produto 34')).id}`, { disponivel: false }); await ctx.setOffline(true); await p.click('dialog .rodape >> text="Salvar"'); const f = p.locator('dialog .falha:has-text("Sem conexão")'); await f.waitFor(); const r = (await f.boundingBox())!; assert.ok(r.y > 0 && r.y + r.height <= (await p.locator('dialog .rodape button').first().boundingBox())!.y, 'não fica atrás do rodapé');
+  await ctx.setOffline(false); await p.click('dialog [data-fechar]'); await ficha('Produto 34').locator('text=Acabou').waitFor();
+  assert.ok(await p.locator('tbody tr').count() > 40); assert.deepEqual(erros, []); await ctx.close();
+});
+test('teste perdido e teclado: o pedido que chegou com a conexão caída comemora na volta, e a lista refeita não tira o foco', async () => {
+  const d = await a.loja('Queda'), t = await a.aparelho(d), { id } = await d.ok('POST', '/api/painel/produtos', { nome: 'Suco', preco: 900 }); const { ctx, p } = await painel(d, 'aparelhos', MESA);
+  await p.locator('[data-nome]').focus(); const u = a.cliente(), { codigo } = await u.ok('POST', '/api/vinculo', {}); await d.ok('POST', '/api/painel/aparelhos', { codigo, nome: 'Balcão' }); await u.ok('GET', '/api/vinculo'); await u.ok('GET', '/api/totem/estado'); await p.locator('.a-nome:has-text("Balcão")').waitFor(); assert.ok(await p.evaluate(() => document.activeElement?.matches('[data-nome]')), 'o foco fica em Renomear');
+  // Só o aviso ao vivo é cortado: é o que se perde quando a rede cai por um instante.
+  await p.addInitScript(() => { const O = EventSource; (window as any).EventSource = class extends O { constructor(x: string) { super(x); (window as any).fonte = this; } addEventListener(n: string, f: any) { super.addEventListener(n, (e) => { if (n !== 'pedido') f(e); }); } }; }); await p.goto('about:blank'); await p.goto(`${a.base}/painel/#/pedidos?teste`); await p.locator('dialog:has-text("Esperando o pedido")').waitFor();
+  await t.ok('PUT', `/api/totem/pedidos/${randomUUID()}`, { itens: [{ produtoId: id, quantidade: 1 }], pagamento: 'caixa', totalVisto: 900 }); await p.evaluate(() => (window as any).fonte.onopen()); await p.locator('dialog:has-text("Chegou!")').waitFor(); await ctx.close();
 });
 test('as quatro telas: nada vaza para o lado, tudo se toca com o dedo e dá para ler', async () => {
   const d = await a.loja('Quatro telas'); await d.ok('POST', '/api/painel/produtos', { nome: 'X-Tudo da casa com cheddar e cebola', preco: 2990, codigo: '789', adicionais: [{ nome: 'Extra', min: 0, max: 2, opcoes: [{ nome: 'Bacon', preco: 400, codigo: '1' }, { nome: 'Ovo', preco: 200 }] }] }); await d.ok('POST', '/api/painel/produtos', { nome: 'Suco', preco: 900, disponivel: false }); await a.aparelho(d);
