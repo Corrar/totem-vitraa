@@ -27,6 +27,7 @@ test('do idioma à senha: as peças acendem, o pedido chega certo e nada fura a 
   await p.click('[data-acao=contraste]'); assert.equal(await p.locator('.ilha').count(), 0, 'Contraste apaga o vidro'); await p.locator('#folha .linguas [data-acao=idioma]').first().waitFor(); await p.click('[data-acao=contraste]'); await p.locator('#folha .linguas.acesa').waitFor(); await letra.click(); await p.click('[data-acao=fechar-folha]');
   await p.click('.tocar'); await p.locator('[data-v=levar]').click(); const suco = p.locator('.cartao:has-text("Suco")').first(); await suco.click(); await p.locator('.ver .vivo.acesa').waitFor(); await suco.click();
   await p.locator('.ver .preco[aria-label="R$\u00a017,00"]').waitFor(); await p.click('.ver'); await p.locator('#folha .vivo.acesa').waitFor(); await p.click('#folha [data-acao=fechar-pedido]');
+  await p.locator('[data-acao=nome-ok]').waitFor(); await p.waitForTimeout(700); /* ritmo de gente: o botão novo nasce no lugar do que foi tocado, e antes disso conta como toque duplo */
   await p.click('text=Pular'); // só há o caixa: vai direto
   await p.locator('.fim .senha').waitFor(); const ps = (await dono.ok('GET', '/api/painel/pedidos')).pedidos; assert.equal(ps.length, 1); assert.equal(ps[0].total, 1700); assert.deepEqual(erros, []); await ctx.close();
 });
