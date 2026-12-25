@@ -116,13 +116,13 @@ test('na busca, o que foi achado aparece junto com o teclado; e a frase comprida
     falhas.push(...(await cortados(p, '#achados .cartao .cartao-nome, .campo')).map((x) => `${onde} busca ${x}`)); await p.click('#achados .cartao'); await p.locator('#recado:has-text("Suco")').waitFor();
   }); assert.deepEqual(falhas, []);
 });
-test('no totem grande, as categorias ficam na coluna, a faixa em cima e a sacola embaixo, com desistir e seguir', async () => {
+test('no totem grande, as categorias ficam na coluna, a faixa em cima e, embaixo, uma barra só para seguir', async () => {
   const dono = await praca(), t = await totem(dono, a.base, { viewport: { width: 1080, height: 1920 } }); const { p } = t; await p.click('.tocar'); await p.click('[data-v=levar]'); await p.locator('h1:has-text("O que você vai querer?")').waitFor(); await p.waitForTimeout(700);
-  assert.deepEqual((await p.locator('.categorias .secao').allTextContents()).map((x) => x.trim()).slice(-2), ['Lanches', 'Bebidas']); assert.equal(await p.locator('#fecho [data-acao=fechar-pedido]').isDisabled(), true); assert.equal(await p.locator('.ver').count(), 0);
+  assert.deepEqual((await p.locator('.categorias .secao').allTextContents()).map((x) => x.trim()).slice(-2), ['Lanches', 'Bebidas']); assert.equal(await p.locator('#fecho button').count(), 0); assert.equal(await p.locator('.ver').count(), 0); await p.locator('#topo [data-acao=cancelar]').waitFor();
   const cx = async (q: string) => (await p.locator(q).first().boundingBox())!; const [cat, vit] = [await cx('.categorias'), await cx('.vitrine')]; assert.ok(cat.x === 0 && cat.x + cat.width <= vit.x + 1, 'as categorias ficam ao lado dos produtos');
   await p.click('.secao:has-text("Bebidas")'); await p.locator('.vitrine h1:has-text("Bebidas")').waitFor(); assert.equal((await p.locator('.categorias [aria-current=true]').textContent())!.trim(), 'Bebidas');
-  await p.click('.cartao:has-text("Suco")'); await p.locator('.ver:has-text("Subtotal")').waitFor(); const [ver, fecho] = [await cx('.ver'), await cx('#fecho')]; assert.ok(ver.y + ver.height <= fecho.y + 1 && Math.abs(fecho.y + fecho.height - 1920) < 2, 'a sacola em cima dos dois botões');
-  await p.click('#fecho [data-acao=fechar-pedido]'); await p.locator('dialog[data-tipo=sacola]').waitFor(); await p.click('dialog [data-acao=mais-um]'); await p.locator('dialog .n:text-is("2")').waitFor(); await p.click('dialog [data-acao=fechar-pedido]'); await p.locator('.sugestoes, .digita').waitFor(); assert.deepEqual(t.erros, []); await t.ctx.close();
+  await p.click('.cartao:has-text("Suco")'); await p.locator('.ver:has-text("Conferir pedido"):has(.preco)').waitFor(); const [ver, rod] = [await cx('.ver'), await cx('#rodape')]; assert.ok(Math.abs(rod.y + rod.height - 1920) < 2 && ver.width > 900 && ver.height >= 100, 'uma barra só, larga, no pé da tela');
+  await p.click('.ver'); await p.locator('dialog[data-tipo=sacola]').waitFor(); await p.click('dialog [data-acao=mais-um]'); await p.locator('dialog .n:text-is("2")').waitFor(); await p.click('dialog [data-acao=fechar-pedido]'); await p.locator('.sugestoes, .digita').waitFor(); assert.deepEqual(t.erros, []); await t.ctx.close();
 });
 test('teclado e leitor de tela: o foco não se perde, a sacola tem nome e o que não está ligado diz que não está', async () => {
   const dono = await praca(), t = await totem(dono); const { p } = t; const foco = () => p.evaluate(() => { const e = document.activeElement as HTMLElement; return e.dataset.acao ?? e.tagName; });

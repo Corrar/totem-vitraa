@@ -1,0 +1,100 @@
+/* O jeito de usar: o que se vê primeiro, o que fica embaixo do dedo, e as ajudas que ajudam mesmo.
+   Vem por último, depois de estilo.css e cartaz.css. */
+
+/* ── Uma cor, um sentido: preto avança, a cor da loja mostra o que foi escolhido ── */
+.mini > i { background: var(--frente); color: var(--sobre-frente); }
+.pede.certa, .pede .icone { display: inline-flex; align-items: center; gap: .35em; } .pede.certa { background: var(--suave); color: var(--cor-texto); } .pede.certa .icone { width: 1.1em; height: 1.1em; stroke-width: 3.4; }
+.tela > .acoes { justify-content: flex-start; } .fim > .acoes, .espere > .acoes { justify-content: center; }
+.grande:not(.clara) small { color: var(--miudo); } body.contraste .grande:not(.clara) small { color: #000; }
+
+/* ── Início: as ajudas a um toque, com o nome do que fazem ── */
+.atalhos { display: flex; flex-wrap: wrap; gap: .5em; } .atalho { display: inline-flex; align-items: center; justify-content: center; gap: .5em; min-height: calc(var(--alvo) * .8); padding: 0 1.1em; border: 1.5px solid color-mix(in srgb, var(--sobre-topo) 40%, transparent); border-radius: var(--pilula); background: color-mix(in srgb, var(--sobre-topo) 5%, transparent); color: inherit; font-weight: 600; white-space: nowrap; }
+.atalho .icone, .repetir .icone { width: 1.4em; height: 1.4em; } .atalho[aria-pressed=true] { background: var(--brilho); color: var(--sobre-brilho); border-color: transparent; } [data-fundo=claro] body:not(.contraste) .atalho[aria-pressed=true] { background: var(--cor); color: var(--sobre-cor); } body.contraste .atalho { border-color: #fff; }
+.repetir { display: grid; place-items: center; min-width: calc(var(--alvo) * .8); min-height: calc(var(--alvo) * .8); padding: 0; border: 0; border-radius: 50%; background: var(--brilho); color: var(--sobre-brilho); } [data-fundo=claro] body:not(.contraste) .repetir { background: var(--cor); color: var(--sobre-cor); }
+@media (orientation: portrait) { .atalhos > * { flex: 1 1 auto; } .atalho { min-height: calc(var(--alvo) * .9); font-size: .95em; } }
+@media (max-width: 640px) { .atalhos { gap: .35em; } .atalho, .extras .acesso { padding: 0 .7em; gap: .35em; font-size: .86em; } }
+
+/* ── Cardápio: comida e preço primeiro ── */
+.casa-topo { display: none; } .vitrine > .so-leitor + h2, .vitrine > .faixa-oferta + h2 { margin-top: 0; } .vitrine > h2 { padding-block: .55em .3em; } .vitrine > .faixa-oferta { margin-top: 1em; }
+.vitrine > h1.so-leitor { position: absolute; padding: 0; margin: 0; } .fecho:empty { display: none; } .lado ~ .fecho { grid-template-columns: minmax(0, 1fr); }
+/* Uma barra só embaixo, com tudo: quantos, quanto e para onde. */
+.rodape > .ver { width: calc(100% - 2 * var(--beira)); margin: .55em var(--beira) .65em; min-height: calc(var(--alvo) * 1.15); padding: .4em 1.2em; border-radius: var(--pilula); justify-content: flex-start; text-align: left; font-size: 1.25em; background: var(--frente); color: var(--sobre-frente); } .rodape > .ver > .icone { display: block; width: 1.3em; height: 1.3em; } .rodape > .ver .quantos b { background: var(--cor); color: var(--sobre-cor); } body.contraste .rodape > .ver .quantos b { background: #000; color: #fff; } .rodape > .ver .ver-total { flex-wrap: nowrap; }
+/* Nome, descrição e preço na mesma altura em toda a fila, com texto curto ou comprido. */
+@supports (grid-template-rows: subgrid) {
+  .vitrine:not(.achados) .grade > li { content-visibility: visible; grid-row: span 5; grid-template-rows: subgrid; row-gap: 0; }
+  .vitrine:not(.achados) .cartao { grid-row: 1 / -1; grid-template-rows: subgrid; } .vitrine:not(.achados) .cartao-texto { grid-row: 2 / -1; display: grid; grid-template-rows: subgrid; justify-items: center; align-items: start; padding: 0 .4em; }
+  .vitrine:not(.achados) .cartao-nome { grid-row: 1; padding-top: .55em; } .vitrine:not(.achados) .cartao-desc { grid-row: 2; margin-top: .3em; } .vitrine:not(.achados) .selos { grid-row: 3; margin-top: .35em; } .vitrine:not(.achados) .cartao-texto > :is(.valor-de, .de-por, .acabou) { grid-row: 4; margin-top: .3em; align-self: end; } .vitrine:not(.achados) .grade { row-gap: 0; } .vitrine:not(.achados) .grade > li { padding-bottom: 1.4em; }
+}
+/* Trocar um item: a pessoa sabe o que está trocando, e que pode desistir. */
+.trocando { position: sticky; top: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5em 1em; margin: 0 calc(var(--margem) * -1); padding: .7em var(--margem); background: var(--suave); color: var(--tinta); font-weight: 700; } .trocando p { flex: 1 1 11em; line-height: 1.2; } .trocando .segundo { font-size: 1em; min-height: calc(var(--alvo) * .8); } .trocando ~ h1 { position: static; } body.contraste .trocando { border-bottom: 2px solid #fff; }
+@media (orientation: portrait) and (min-width: 641px) { .capa .faixa-oferta { min-height: 0; height: min(17vh, 340px); } .capa .faixa-texto { padding-block: .8em; gap: .35em; } .capa .com-recorte .faixa-fim { display: flex; flex-wrap: nowrap; align-items: center; gap: 1em; } .capa .faixa-oferta > .faixa-texto { width: 62%; } .capa .faixa-oferta.com-recorte > img { width: 38%; } .capa .quero { white-space: nowrap; } }
+
+/* ── O produto ── */
+.valor-ja { padding-top: .35em; } .valor-ja .preco { font-size: 1.7em; color: var(--cor-texto); }
+.quais { max-width: 24em; width: 100%; justify-self: center; } .quais button { min-height: calc(var(--alvo) * .9); font-size: 1em; }
+.etapas.com-nome li { flex: 1 1 0; } .etapas.com-nome button { display: flex; align-items: center; gap: .55em; padding: .4em .7em; text-align: left; font-size: 1.1em; } .etapas i { font-style: normal; flex: none; display: grid; place-items: center; } .etapas i .icone { width: 1em; height: 1em; stroke-width: 3.4; margin: auto; } .etapas button > span { min-width: 0; display: grid; gap: .1em; } .etapas b { font: 800 .82em/1.1 var(--letreiro); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .etapas small { font: 600 .72em/1.15 Texto, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.etapas .feita { color: var(--miudo); } .etapas button:disabled { opacity: 1; cursor: default; }
+/* Em pé, a quantidade tem a linha dela, e o botão de colocar fica largo. Deitado, a altura é curta: tudo numa linha só. */
+.quantia { font-weight: 700; font-size: 1.1em; margin-right: auto; } @media (orientation: landscape) { .quantia { display: none; } }
+@media (orientation: portrait) { .acoes.fixas.com-conta { flex-wrap: wrap; } .com-conta .passo { order: -1; flex: 1 0 100%; margin: 0; justify-content: center; } .com-conta .volta { flex: 0 1 auto; } .com-conta .principal { flex: 1 1 50%; } }
+.escolha legend > :last-child { grid-column: -2 / -1; } .escolha legend > .pergunta:first-child:nth-last-child(2) { grid-column: 1 / -2; }
+@media (min-width: 900px) and (orientation: portrait) {
+  body:not(.letrona) .opcoes:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); } body:not(.letrona) .opcoes.com-desenho:has(> :nth-child(3):last-child) button { flex-direction: column; justify-content: center; text-align: center; min-height: 14vh; } body:not(.letrona) .opcoes.com-desenho:has(> :nth-child(3):last-child) .figura { order: -1; width: 5em; height: 5em; } body:not(.letrona) .opcoes.com-desenho:has(> :nth-child(3):last-child) span { flex: none; } body:not(.letrona) .opcoes.com-desenho:has(> :nth-child(3):last-child) i { order: 2; } body:not(.letrona, .alcance) .opcoes:has(> :nth-child(-n + 4):last-child) button { min-height: 10vh; }
+}
+
+/* ── A sacola: o que se pediu e o que combina correm juntos; o total nunca sai da vista ── */
+.rola { position: relative; overflow: hidden auto; min-height: 0; scrollbar-width: none; border-top: 1px solid var(--risco); } .tira ul { overflow: visible; border: 0; } .tira .combina { padding: 1.3em 0 .6em; overflow: visible; }
+.descer-pedido { justify-self: center; display: flex; align-items: center; justify-content: center; gap: .5em; width: 100%; min-height: max(44px, calc(var(--alvo) * .6)); border: 0; border-top: 1px solid var(--linha); background: var(--suave); color: var(--cor-texto); font-weight: 700; } .descer-pedido[hidden] { display: none; } .descer-pedido .icone { width: 1.1em; height: 1.1em; } #folha .tira { grid-template-rows: auto minmax(0, 1fr) auto auto; } #folha .tira .pe { grid-row: -2 / -1; }
+.conta-n + .anotar, .passo .anotar { white-space: nowrap; }
+@media (orientation: portrait) and (min-width: 641px) and (min-height: 1100px) {
+  body:not(.letrona, .alcance) #folha .itens:not(:has(> li:nth-child(4))) :is(.linha-foto) { width: 7.6em; height: 7.6em; } body:not(.letrona, .alcance) #folha .itens:not(:has(> li:nth-child(4))) :is(.linha-nome b, .linha-preco) { font-size: 1.4em; } body:not(.letrona, .alcance) #folha .mini > :is(img, .sem-foto) { height: 7.6em; } body:not(.letrona, .alcance) #folha .mini > i { top: 5.6em; } body:not(.letrona, .alcance) #folha .combina h3 { font-size: 1.35em; }
+  #folha[data-tipo=sacola] { height: calc(100dvh - 6.2vh); max-height: none; }
+}
+
+#folha .itens > li { grid-template-rows: auto auto 1fr; }
+@media (max-width: 640px) { #folha .tira .passo { grid-column: 1 / -1; } body:not(.letrona) #folha .tira .passo { flex-wrap: nowrap; } #folha .linha-foto { grid-row: 1 / 3; } #folha .passo .anotar .icone { display: none; } #folha .passo .anotar { padding: 0 .8em; margin-right: .4em; } #folha .passo .anotar:first-child { margin-left: 0; } }
+
+@media (max-width: 359px) { body:not(.letrona) #folha .tira .passo { flex-wrap: wrap; } }
+
+/* ── Comer aqui ou levar, e pagar: em pé, faixas de ponta a ponta, uma embaixo da outra ── */
+/* O total é informação, não botão: fica no papel, e só o que se toca tem cor. */
+body:not(.contraste) .conta { background: var(--papel-2); color: var(--tinta); box-shadow: none; } body:not(.contraste) .conta .preco { color: var(--tinta); }
+@media (orientation: portrait) and (min-height: 700px) {
+  body:not(.alcance) .consumo .duas { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); } body:not(.alcance) .consumo .grande.com-cena { height: 27vh; padding: 0 1em 0 0; grid-template: minmax(0, 1fr) / 54% minmax(0, 1fr); align-items: center; align-content: stretch; gap: .8em; text-align: left; justify-items: start; } body:not(.alcance) .consumo .com-cena .cena { height: 100%; } body:not(.alcance) .consumo .cena > * { --u: min(1cqw, .8cqh); } body:not(.alcance) .consumo .com-cena b { font-size: clamp(28px, 7.6vmin, 96px); }
+}
+@media (orientation: portrait) and (min-height: 1251px) and (min-width: 641px) {
+  body:not(.alcance) .tela:is(.consumo, .pagamento) > .titulo { padding-top: 3vh; }
+  body:not(.alcance) :is(.consumo, .pagamento) .duas { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); gap: 1.3vh; }
+  body:not(.alcance) .consumo .grande.com-cena { height: 31vh; padding: 0 1.4em 0 0; grid-template: minmax(0, 1fr) / 54% minmax(0, 1fr); align-items: center; align-content: stretch; gap: 1.2em; text-align: left; justify-items: start; } body:not(.alcance) .consumo .com-cena .cena { height: 100%; } body:not(.alcance) .consumo .cena > * { --u: min(1cqw, .8cqh); }
+  body:not(.alcance) .consumo .grande:not(.com-cena) { height: 30vh; grid-template: minmax(0, 1fr) / 40% minmax(0, 1fr); align-items: center; text-align: left; justify-items: start; } body:not(.alcance) .consumo .grande:not(.com-cena) .traco { width: 70%; height: auto; justify-self: center; }
+  body:not(.alcance) :is(.consumo, .pagamento) .grande b { font-size: clamp(40px, 8vmin, 96px); }
+  body:not(.alcance) .pagamento .grande, body.letrona:not(.alcance) .pagamento .grande { width: 100%; height: 21vh; grid-template: minmax(0, 1fr) / 32% minmax(0, 1fr); align-items: center; justify-items: start; text-align: left; } body:not(.alcance) .pagamento .grande .traco { width: auto; height: 11vh; justify-self: center; } body:not(.alcance) .pagamento .grande small { font-size: 1.2em; }
+}
+@media (orientation: landscape) { .pagamento .conta { max-width: max(1080px, 83.72vmin); } }
+.sem-cpf { font-size: 1.05em; }
+
+/* ── A senha: cada número separado do outro ── */
+.senha { letter-spacing: 0; }
+@media (orientation: portrait) and (min-height: 1251px) and (min-width: 641px) { body:not(.alcance) .fim .bilhete { width: 100%; padding-block: 1.6em 1.4em; } body:not(.alcance, .letrona) .fim .senha { font-size: min(31vmin, 380px); } body:not(.alcance) .fim .como { font-size: 1.3em; } }
+
+/* ── Avisos e ajudas ── */
+.esvaziando i { animation: esvazia 20s linear forwards; } @media (prefers-reduced-motion: reduce) { .esvaziando i { animation: none !important; } }
+/* Ligar uma ajuda não muda as outras de lugar: o toque seguinte cai onde se mirou. */
+.chaves { grid-auto-rows: 1fr; } .chave { font-size: calc(var(--base) * (1 + (var(--escala) - 1) / 3)); height: calc(var(--base) * 5.2); min-height: 0; padding-block: .3em; } #folha[data-tipo=acesso] h2 { font-size: calc(var(--base) * 2.1); } #folha[data-tipo=acesso] :is(.linguas, .acoes) { font-size: var(--base); } #folha[data-tipo=acesso] .folha-corpo { padding-block: calc(var(--base) * 1.6) calc(var(--base) * 1.2); gap: calc(var(--base) * 1.1); } #folha[data-tipo=acesso] .chaves { gap: calc(var(--base) * .7); }
+
+/* ── Letra maior e tela baixa, em pé: cartão deitado, um embaixo do outro, com o preço sempre à vista ── */
+@media (orientation: portrait) and (min-width: 641px) {
+  body:is(.alcance, .letrona) .vitrine:not(.achados) .grade { grid-template-columns: minmax(0, 1fr); row-gap: .7em; } body:is(.alcance, .letrona) .vitrine:not(.achados) .grade > li { display: block; padding: 0; }
+  body:is(.alcance, .letrona) .vitrine:not(.achados) .cartao { display: grid; grid-template: minmax(0, 1fr) / 6.6em minmax(0, 1fr); align-items: center; text-align: left; } body:is(.alcance, .letrona) .vitrine:not(.achados) .cartao-foto { grid-row: 1; margin: 4px; width: 100%; aspect-ratio: 1; } body:is(.alcance, .letrona) .vitrine:not(.achados) .cartao-foto > :is(img, .sem-foto) { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: .3em; aspect-ratio: auto; } body:is(.alcance, .letrona) .vitrine:not(.achados) .cartao-foto > img:not(.solta) { padding: 0; }
+  body:is(.alcance, .letrona) .vitrine:not(.achados) .cartao-texto { grid-row: 1; grid-column: 2; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: .15em; padding: .3em .2em .3em 1em; } body:is(.alcance, .letrona) .vitrine:not(.achados) .cartao-texto > * { margin: 0 !important; padding-top: 0; align-self: auto; } body:is(.alcance, .letrona) .vitrine:not(.achados) .cartao-desc { text-wrap: wrap; } body:is(.alcance, .letrona) .vitrine:not(.achados) .cartao-texto > :is(.valor-de, .de-por, .acabou) { align-self: flex-start; } body:is(.alcance, .letrona) .vitrine:not(.achados) .de-por { justify-items: start; } body:is(.alcance, .letrona) .vitrine:not(.achados) .restam { top: 0; left: 0; }
+  body.alcance .vitrine:not(.achados) .cartao { grid-template-columns: 5.4em minmax(0, 1fr); } body.alcance .vitrine:not(.achados) .cartao-desc { -webkit-line-clamp: 1; } body.letrona:not(.alcance) .vitrine:not(.achados) .cartao-desc { -webkit-line-clamp: 3; } body.alcance .vitrine:not(.achados) .selos { display: none; }
+  /* "Letra maior" não pode deixar nada menor: a coluna das seções alarga junto. */
+  body.letrona .cardapio { grid-template-columns: clamp(130px, 26vmin, 340px) minmax(0, 1fr); }
+  body.alcance .secao > :is(img, .sem-foto) { width: auto; height: 6.6vmin; aspect-ratio: 1; } body.alcance .categorias button { padding-block: .4em; gap: .2em; } body.alcance .vitrine > h1:not(:only-child) { font-size: 1.6em; } body.alcance .vitrine > h2 { font-size: 1.4em; padding-block: .35em .2em; }
+  body.alcance .barra > :is(.marca, .logo, .ao-lado) { display: none; } body.alcance .barra .passos { order: 0; flex: 1 1 0; } body.alcance .barra .ajudas button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } body.alcance .barra .ajudas button { min-width: calc(var(--alvo) * .8); padding: 0 .6em; } body.alcance .passos > div:not(.agora) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  body.alcance #folha[data-tipo=sacola] > .passos { display: none; } body.alcance #folha[data-tipo=sacola] { grid-template-rows: minmax(0, 1fr) auto; padding-top: .6em; height: calc(99vh - var(--desce)); }
+  /* A senha e o que fazer com ela cabem inteiros na metade de baixo. */
+  body.alcance .fim .barra { display: none; } body.alcance .fim h1 { font-size: 4.8vmin; max-width: none; } body.alcance .fim .senha { font-size: 14vmin; } body.alcance .fim .bilhete { padding: .4em 2em .3em; gap: 0 1em; } body.alcance .fim .bilhete .preco { font-size: 5vmin; } body.alcance.letrona .fim .como { font-size: .9em; gap: .35em; } body.alcance .fim .fecha-em { padding-bottom: .1em; } body.alcance.letrona .fim .senha { font-size: 11vmin; }
+}
+@media (max-height: 520px) and (orientation: landscape) { #folha .tira .rola { grid-area: 2 / 1 / 3 / -1; } .descer-pedido { display: none !important; } .atalho { min-height: 44px; font-size: .85em; } }
+@media (max-width: 640px) { .rodape > .ver { font-size: 1.05em; padding-inline: 1em; } .rodape > .ver > .icone { display: none; } .rodape > .ver .ver-total { display: flex; } .etapas.com-nome button { padding: .35em .45em; gap: .35em; font-size: .95em; } .etapas.com-nome small { display: none; } .com-conta .principal { flex-basis: 50%; } }

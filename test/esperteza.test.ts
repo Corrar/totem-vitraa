@@ -31,3 +31,9 @@ test('“sem”: tira só ingrediente que dá para tirar, e só de descrição q
   assert.deepEqual(tiraveis('Hambúrguer, queijo, alface, tomate e maionese da casa'), ['queijo', 'alface', 'tomate', 'maionese']);
   for (const d of ['', null, 'Serve duas pessoas', 'Feito na hora, 400 ml', 'Chocolate e biscoito, 500 ml']) assert.deepEqual(tiraveis(d).filter((x: string) => /\d|serve|feito/.test(x)), [], String(d));
 });
+test('em lanchonete, sugere uma coisa de cada seção que falta, e nunca o que a pessoa acabou de tirar', () => {
+  const p = (id: string, categoria: string, preco: number, mais = {}) => ({ id, nome: id, categoria, preco, disponivel: true, imagem: 'x', ...mais }); const produtos = [p('xis', 'L', 2000), p('smash', 'L', 2500, { destaque: true }), p('suco', 'B', 900, { destaque: true }), p('coca', 'B', 700, { destaque: true }), p('batata', 'P', 1200), p('pudim', 'D', 800), p('bolo', 'D', 600), p('balde', 'P', 9000)];
+  const est = { loja: { modo: 'comida' }, produtos, populares: ['batata'], combina: {} }; assert.deepEqual(sugerir(est, [{ produtoId: 'xis' }], 2000), ['suco', 'batata', 'bolo']);
+  assert.deepEqual(sugerir(est, [{ produtoId: 'xis' }, { produtoId: 'coca' }], 2700), ['batata', 'bolo'], 'quem tem bebida não precisa de outra'); assert.deepEqual(sugerir(est, [{ produtoId: 'xis' }], 2000, 3, new Set(['suco'])), ['coca', 'batata', 'bolo']);
+  assert.deepEqual(sugerir({ ...est, produtos: produtos.filter((x) => 'LB'.includes(x.categoria)) }, [{ produtoId: 'xis' }], 2000), ['suco', 'coca'], 'com poucas seções, completa com a mesma');
+});

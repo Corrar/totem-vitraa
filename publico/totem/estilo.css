@@ -326,7 +326,7 @@ dialog[open] { transform: none; clip-path: var(--fica-corte, none); opacity: 1; 
 /* No totem em pé a altura sobra: os blocos crescem até ela, em vez de deixar metade da tela em branco. */
 @media (orientation: portrait) and (min-height: 1251px) { body:not(.alcance) .tela:is(.pagamento, .sugestoes, .consumo) > .titulo { padding-top: 5vh; } body:not(.alcance) .tela:is(.pagamento, .sugestoes) > .miolo { align-content: start; padding-top: 2vh; } body:not(.alcance) .consumo .grande { aspect-ratio: auto; height: 42vh; } body:not(.alcance) .pagamento .grande { aspect-ratio: auto; height: 35vh; } }
 /* Tela pequena, letra pequena: branco sobre a cor da loja só passa em letra grande. */
-@media (max-width: 640px), (max-height: 820px) { :is(.principal.cor:not([data-falta=true]), .ver, .categorias [aria-current=true]) { color: var(--miudo); } }
+@media (max-width: 640px), (max-height: 820px) { :is(.principal.cor:not([data-falta=true]), .categorias [aria-current=true]) { color: var(--miudo); } }
 /* Sem foto: o número da sacola não some no fundo laranja da oferta, e no celular o + não cobre o desenho. */
 .cartao .sem-foto ~ .tem { box-shadow: 0 0 0 .16em #fff; }
 @media (max-width: 640px) { .cartao-foto > .sem-foto .figura { height: 70%; transform: translateX(-14%); } }

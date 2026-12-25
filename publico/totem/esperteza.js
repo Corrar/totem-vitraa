@@ -43,13 +43,22 @@ export function tiraveis(descricao) {
   const partes = (descricao ?? '').replace(/[.!].*$/s, '').split(/,|;|\+|\s(?:e|com)\s/i).map((x) => x.trim().toLowerCase().replace(/ (n[ao]s?|d[ao]s?|em|ao|à) .*/, '')).filter(Boolean); if (partes.length < 3) return [];
   return [...new Set(partes)].filter((x) => x.length > 2 && x.length <= 20 && x.split(/\s+/).length <= 3 && !/\d|^(p[ãa]o|hamb|blend|burger|carne|massa|bife|feito|servid|acompanha|por[çc])/.test(x)).slice(0, 6);
 }
-/** O que costuma ir junto com o que já está na sacola; sem histórico, os destaques de outra seção. */
-export function sugerir(est, itens, valor, max = 3) {
+/** O que costuma ir junto e ainda falta no pedido: uma coisa de cada seção que a pessoa não escolheu, nunca o que ela acabou de tirar.
+ *  Em comida, quem já tem bebida não precisa de outra; em loja de varejo, o que se aprendeu vale também dentro da mesma seção. */
+export function sugerir(est, itens, valor, max = 3, recusados = new Set()) {
   const na = new Set(itens.map((i) => i.produtoId)); const por = new Map(est.produtos.map((p) => [p.id, p])); const cats = new Set([...na].map((id) => por.get(id)?.categoria));
   const pontos = new Map(); for (const id of na) (est.combina?.[id] ?? []).forEach((x, n) => pontos.set(x, (pontos.get(x) ?? 0) + 5 - n));
   const aprendidos = [...pontos].sort((a, b) => b[1] - a[1]).map(([id]) => id);
-  const vitrine = [...est.produtos.filter((p) => p.destaque).map((p) => p.id), ...(est.populares ?? [])].filter((id) => { const p = por.get(id); return p && !cats.has(p.categoria) && p.preco <= valor; });
-  return [...new Set([...aprendidos, ...vitrine])].filter((id) => { const p = por.get(id); return p?.disponivel && p.preco > 0 && !na.has(id); }).slice(0, max);
+  const serve = (id) => { const p = por.get(id); return p?.disponivel && p.preco > 0 && !na.has(id) && !recusados.has(id); };
+  const vitrine = [...est.produtos.filter((p) => p.destaque).map((p) => p.id), ...(est.populares ?? [])].filter((id) => serve(id) && !cats.has(por.get(id).categoria) && por.get(id).preco <= valor);
+  if (est.loja?.modo !== 'comida') return [...new Set([...aprendidos.filter(serve), ...vitrine])].slice(0, max);
+  const vistas = new Set(cats), saem = []; for (const id of [...aprendidos.filter((x) => serve(x) && por.get(x).preco <= valor), ...vitrine]) { const c = por.get(id).categoria; if (!vistas.has(c)) { vistas.add(c); saem.push(id); } }
+  // Sobrou lugar: o mais barato de cada seção que ainda não apareceu, para a sobremesa também ter vez.
+  for (const p of [...est.produtos].sort((a, b) => a.preco - b.preco)) if (serve(p.id) && p.preco <= valor && p.imagem && !vistas.has(p.categoria)) { vistas.add(p.categoria); saem.push(p.id); }
+  // Cardápio de poucas seções: melhor duas do mesmo tipo do que uma só; e, sem mais nada, vale o que se aprendeu.
+  const mais = [...aprendidos, ...vitrine].filter((id) => serve(id) && por.get(id).preco <= valor && !saem.includes(id)); for (const id of mais) if (saem.length < 2 && !cats.has(por.get(id).categoria)) saem.push(id);
+  if (!saem.length) saem.push(...mais);
+  return saem.slice(0, max);
 }
 
 const DIAS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

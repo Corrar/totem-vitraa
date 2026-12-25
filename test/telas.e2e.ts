@@ -53,7 +53,7 @@ test('resposta perdida no meio: o cliente recebe a senha e o pedido é um só', 
 test('tela parada: pergunta, espera e apaga tudo', async () => {
   const dono = await padaria(); const t = await totem(dono); const { p } = t; await dono.ok('PATCH', '/api/painel/loja', { ociosidadeS: 20 }); await p.clock.install(); await p.reload(); await p.locator('.tocar').waitFor();
   await bipar(p, '0012345678905'); await p.locator('.ver').waitFor(); await p.clock.runFor(21_000); await p.locator('#ocioso').waitFor(); await p.click('text=Estou aqui'); assert.ok(await p.locator('.ver').isVisible());
-  await p.clock.runFor(21_000); await p.locator('#ocioso').waitFor(); await p.clock.runFor(16_000); await p.locator('.tocar').waitFor(); await p.locator('#ocioso').waitFor({ state: 'hidden' }); await t.ctx.close();
+  await p.clock.runFor(21_000); await p.locator('#ocioso').waitFor(); await p.clock.runFor(21_000); await p.locator('.tocar').waitFor(); await p.locator('#ocioso').waitFor({ state: 'hidden' }); await t.ctx.close();
 });
 test('Pix: QR, confirmação sozinha, e desistir volta para as formas de pagamento', async () => {
   const cob = new Map<string, any>(); const mp = await pdv(({ metodo, caminho, corpo }) => {
@@ -93,7 +93,7 @@ test('toque duplo não pula etapa, não fecha o produto e não manda o pedido se
     await p.waitForTimeout(300); assert.equal(await etapa(), 'Molho'); assert.equal(await p.locator('.opcoes [aria-pressed=true]').count(), 0); await duplo('[data-acao=proximo]'); assert.equal(await etapa(), 'Extra'); assert.ok(await p.locator('#folha').isVisible());
     await duplo('[data-acao=etapa-antes]'); assert.equal(await etapa(), 'Molho'); await duplo('[data-acao=etapa-antes]'); assert.equal(await etapa(), 'Ponto'); assert.equal(await p.locator('.opcoes [aria-pressed=true]').count(), 1);
     await p.waitForTimeout(700); await p.click('[data-acao=proximo]'); await p.waitForTimeout(700); await p.click('[data-acao=proximo]'); await p.waitForTimeout(700); await p.click('[data-acao=colocar]'); await p.locator('.ver').waitFor(); const antes = (await pedidos(dono)).length;
-    await duplo('#fecho [data-acao=fechar-pedido]'); assert.equal(await p.locator('dialog[data-tipo=sacola]').isVisible(), true, 'para na conferência'); assert.equal((await pedidos(dono)).length, antes); assert.deepEqual(t.erros, []); await t.ctx.close();
+    await duplo('.ver'); assert.equal(await p.locator('dialog[data-tipo=sacola]').isVisible(), true, 'para na conferência'); assert.equal((await pedidos(dono)).length, antes); assert.deepEqual(t.erros, []); await t.ctx.close();
   }
 });
 test('nada fica fora da tela em pé, deitado, celular, letras grandes e modo baixo', async () => {

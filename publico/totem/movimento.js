@@ -10,7 +10,7 @@ const caixa = (e) => { const r = e.getBoundingClientRect(); return { x: r.left, 
 const parado = (e) => { const x = getComputedStyle(e).transform; return x === 'none' ? 'translate(0, 0)' : x; };
 
 // ── A tela que sai ──
-const ROLA = '.miolo, .vitrine, .lado, .tira ul, .categorias, .achados, .escolha, .digita';
+const ROLA = '.miolo, .vitrine, .lado, .tira .rola, .categorias, .achados, .escolha, .digita';
 /** Aparelho que não dá conta de duas telas ao mesmo tempo fica com o movimento leve: só a nova anda, e um pouco. */
 let lentas = 0, leveAte = 0;
 const leve = () => performance.now() < leveAte;
@@ -173,7 +173,7 @@ export function mostrarDiferenca(quais, f) {
   }
   // O que foi tirado apaga no lugar enquanto os outros sobem.
   for (const [k, a] of antes.linhas) {
-    const lista = !depois.linhas.has(k) && ver(a.r) && !a.e.isConnected && a.e.matches('.tira li') && quais()[a.n]?.querySelector('.tira ul'); if (!lista) continue;
+    const lista = !depois.linhas.has(k) && ver(a.r) && !a.e.isConnected && a.e.matches('.tira li') && quais()[a.n]?.querySelector('.tira .itens'); if (!lista) continue;
     a.e.inert = true; a.e.setAttribute('aria-hidden', 'true'); a.e.classList.add('saindo'); for (const x of a.e.querySelectorAll('[data-acao]')) x.removeAttribute('data-acao');
     a.e.style.top = `${a.topo}px`; a.e.style.width = `${a.r.w}px`; lista.append(a.e); limpar(a.e, a.e.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.94)' }], { duration: 200, easing: 'ease-out', fill: 'forwards' }));
   }
