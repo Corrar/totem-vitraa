@@ -47,7 +47,7 @@ export function telaPedidos(x) {
     $('.encerrados', c).addEventListener('toggle', (e) => { encerradosAbertos = e.target.open; listarEncerrados(tela); });
     // As colunas vão até o fim da tela: o que está acima delas (avisos, pedidos parados) muda de altura.
     larga?.disconnect(); larga = new ResizeObserver(() => { const q = $('.quadro', tela); if (q.isConnected) q.style.setProperty('--acima', `${Math.round(q.getBoundingClientRect().top + scrollY)}px`); }); for (const e of tela.children) larga.observe(e);
-    listar(tela);
+    listar(tela); await x.comeco(c); for (const e of tela.children) larga.observe(e); // o começo guiado também empurra as colunas
   }
   async function alertas(el = $('[data-alertas]')) {
     if (!el) return; const r = await api('GET', P + 'alertas').catch(() => ({ alertas: [] }));
@@ -86,6 +86,7 @@ export function telaPedidos(x) {
     const nada = !doDia.length, soEncerrados = dia && !grupos.some((g) => g.ps.length);
     if (!aba || !nomes.includes(aba)) aba = (grupos[1].ps.length ? grupos[1] : grupos.find((g) => g.ps.length) ?? grupos[1]).k;
     const q = $('.quadro', tela), abas = $('.abas', q), etapas = $('.etapas', q); q.dataset.colunas = nomes.length; abas.hidden = nada || Boolean(soEncerrados);
+    /* sem pedido nenhum, não há aba escolhida: a tela abre na do primeiro que chegar */ if (nada) aba = null;
     if (nada || soEncerrados) { if (etapas.dataset.nada !== String(nada)) { etapas.dataset.nada = nada; pintar(etapas, html`<p class="nota">${nada ? `Nenhum pedido neste dia.${dia ? '' : ' Eles aparecem aqui na hora.'}` : 'Neste dia não ficou nenhum pedido aberto.'}</p>`); } } else {
       const m = abas.contains(document.activeElement);
       pintar(abas, grupos.map((g) => html`<button type="button" data-aba="${g.k}" aria-pressed="${g.k === aba}">${g.E.titulo} <b>${g.n}</b></button>`)); if (m) $('[aria-pressed=true]', abas).focus();

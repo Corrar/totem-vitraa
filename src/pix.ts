@@ -19,13 +19,13 @@ export class MercadoPago {
       r = await fetch(this.url + caminho, { method: metodo, redirect: 'error', signal: AbortSignal.timeout(12_000), body: corpo === undefined ? undefined : JSON.stringify(corpo), headers: { authorization: `Bearer ${this.token}`, 'content-type': 'application/json', ...(chave ? { 'x-idempotency-key': chave } : {}) } });
     } catch { throw new Error('O Mercado Pago não respondeu.'); }
     const json = (await r.json().catch(() => ({}))) as T & { message?: string };
-    if (r.status === 401 || r.status === 403) throw new RecusaPix('O Mercado Pago recusou o Access Token.', true);
+    if (r.status === 401 || r.status === 403) throw new RecusaPix('O Mercado Pago recusou a chave de recebimento.', true);
     if (r.status >= 500 || r.status === 429) throw new Error('O Mercado Pago está indisponível.');
     return { status: r.status, json };
   }
   async conta(): Promise<{ id: string; apelido: string | null; teste: boolean }> {
     const { status, json } = await this.chamar<{ id?: number; nickname?: string }>('GET', '/users/me');
-    if (status !== 200 || !json.id) throw new Error('O Mercado Pago não reconheceu este Access Token.');
+    if (status !== 200 || !json.id) throw new Error('O Mercado Pago não reconheceu esta chave.');
     return { id: String(json.id), apelido: json.nickname ?? null, teste: this.token.startsWith('TEST-') };
   }
   async criar(p: Pedido, loja: string): Promise<PixCriado> {
