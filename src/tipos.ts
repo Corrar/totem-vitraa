@@ -9,11 +9,13 @@ export interface ItemPedido {
 }
 export interface ConfigLoja {
   modo: 'comida' | 'varejo'; cor: string; logo: string | null; chamada: string; perguntarConsumo: boolean;
+  /** Da tela inicial, do topo e da senha: preto, a cor da loja ou branco. */ fundo: 'escuro' | 'cor' | 'claro'; cantos: 'retos' | 'suaves' | 'redondos';
+  /** Foto da tela inicial. Sem ela, giram as fotos dos produtos. */ capa: string | null; /** O que vai no topo, quando o nome inteiro não cabe. */ nomeCurto: string;
   nomeCliente: 'nao' | 'opcional' | 'obrigatorio'; ociosidadeS: number; caixa: boolean; rodape: string; repetirCodigo: boolean;
   /** Oferecer o que combina antes de pagar. */ sugerir: boolean; observacoes: boolean; mostrarEspera: boolean; horarios: Janela[];
 }
 export const CONFIG_PADRAO: ConfigLoja = {
-  modo: 'comida', cor: '#ff6a00', logo: null, chamada: 'Peça aqui, sem fila', perguntarConsumo: true, nomeCliente: 'opcional',
+  modo: 'comida', cor: '#ff6a00', logo: null, chamada: 'Peça aqui, sem fila', fundo: 'escuro', cantos: 'suaves', capa: null, nomeCurto: '', perguntarConsumo: true, nomeCliente: 'opcional',
   ociosidadeS: 60, caixa: true, rodape: 'Obrigado pela preferência!', repetirCodigo: false,
   sugerir: true, observacoes: true, mostrarEspera: true, horarios: [],
 };

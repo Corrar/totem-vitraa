@@ -7,8 +7,12 @@ escolhe na tela, paga com Pix ali mesmo ou leva a senha até o caixa. Cartão ai
 
 ![Início, cardápio, pedido e senha no totem](docs/imagens/totem.png)
 
-Laranja, branco e preto é a identidade de fábrica. Em *Loja e aparência* cada loja põe a própria cor e o logo, e
-o totem ajusta os tons para continuar legível.
+Laranja, branco e preto é só a roupa de fábrica: **a identidade visual é da loja**. Em *Identidade visual*, no
+painel, ela põe o logo, a cor, o fundo (preto, na cor ou branco), o formato dos cantos, a foto da tela inicial e as
+frases, com o totem de verdade ao lado mudando na hora. O totem lê as cores do próprio logo, corta a sobra em volta
+dele, põe uma placa atrás quando ele sumiria no fundo e ajusta os tons para tudo continuar legível.
+
+![O mesmo totem com a identidade de quatro lojas inventadas](docs/imagens/marcas.png)
 
 ## Ver funcionando em um minuto
 
@@ -24,7 +28,7 @@ inventada, com 60 dias de vendas. O totem fica em `/totem/` e a TV de senhas em 
 
 ![Produtos no painel da loja](docs/imagens/painel.png)
 
-**Só para ver o desenho**, sem instalar nada: `npm run vitrine` monta a pasta `vitrine/`, uma página parada com o totem de verdade, o cardápio da demonstração e pedido e Pix de mentira. É ela que o `vercel.json` publica. O sistema que atende a loja precisa do servidor e do banco: siga a próxima parte.
+**Só para ver o desenho**, sem instalar nada: `npm run vitrine` monta a pasta `vitrine/`, uma página parada com o totem de verdade, o cardápio da demonstração e pedido e Pix de mentira. Em `/marca/` dá para experimentar outra identidade: fica guardada só no navegador de quem experimenta. É ela que o `vercel.json` publica. O sistema que atende a loja precisa do servidor e do banco: siga a próxima parte.
 
 ## Colocar para valer
 

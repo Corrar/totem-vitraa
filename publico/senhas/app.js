@@ -1,4 +1,4 @@
-import { $, api, aplicarCor, bruto, html, pintar } from '/comum/util.js';
+import { $, api, aplicarMarca, bruto, html, pintar } from '/comum/util.js';
 import { dizer, soletrar } from '/comum/voz.js';
 const tela = $('#tela'), botao = $('#som');
 let est = null, versao = null, fonte = null, som = null, semRede = false; const anunciadas = new Map(); let primeira = true;
@@ -19,14 +19,14 @@ function desenhar() {
   if (!est) return;
   if (chamando) { document.body.dataset.modo = 'chamando'; pintar(tela, html`<section class="chamada" role="alert"><p>Pedido pronto</p><b class="senha">${chamando.senha}</b>${chamando.nome ? html`<p class="nome">${chamando.nome}</p>` : ''}</section>`); return; }
   document.body.dataset.modo = 'lista';
-  pintar(tela, html`<header>${est.loja.logo ? html`<img src="${est.loja.logo}" alt="${est.loja.nome}">` : html`<strong data-letra="${est.loja.nome.trim().slice(0, 1).toUpperCase()}">${est.loja.nome}</strong>`}${semRede ? html`<span class="rede">Sem conexão</span>` : ''}<time>${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time></header>
+  pintar(tela, html`<header>${est.loja.logo ? html`<img class="logo" src="${est.loja.logo}" alt="${est.loja.nome}">` : html`<strong data-letra="${est.loja.nome.trim().slice(0, 1).toUpperCase()}">${est.loja.nome}</strong>`}${semRede ? html`<span class="rede">Sem conexão</span>` : ''}<time>${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time></header>
     <section class="prontos"><h1>Pode <em>retirar</em></h1><ul>${est.prontos.slice(0, 8).map(senha)}</ul>${est.prontos.length ? '' : html`<p>Sua senha aparece aqui quando ficar pronta.</p>`}</section>
     <section class="fazendo"><h2>Preparando</h2><ul>${est.preparando.slice(0, 18).map(senha)}</ul>${est.preparando.length > 18 ? html`<p>e mais ${est.preparando.length - 18}</p>` : ''}${est.espera ? html`<p class="espera">Está levando cerca de <b>${est.espera} min</b></p>` : ''}</section>`);
 }
 async function carregar() {
   try {
     const e = await api('GET', '/api/senhas/estado'); if (versao && versao !== e.versao) { location.reload(); return; }
-    versao = e.versao; est = e; semRede = false; aplicarCor(e.loja.cor); document.title = `Senhas · ${e.loja.nome}`;
+    versao = e.versao; est = e; semRede = false; aplicarMarca(e.loja); document.title = `Senhas · ${e.loja.nome}`;
     // Quem já estava pronto quando a TV ligou não é chamado de novo.
     for (const p of [...e.prontos].reverse()) { if (!primeira && anunciadas.get(p.senha) !== p.chamado) { const i = fila.findIndex((x) => x.senha === p.senha); if (i < 0) fila.push(p); } anunciadas.set(p.senha, p.chamado); }
     primeira = false; ouvir(); if (chamando) return; desenhar(); proxima();

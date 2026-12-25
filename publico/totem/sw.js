@@ -14,6 +14,7 @@ async function daRede(req) {
   } catch (erro) { if (guardado) return guardado; throw erro; }
 }
 async function foto(req) {
+  const daLoja = await (await caches.open('marca')).match(req); if (daLoja) return daLoja;
   const c = await caches.open(FOTOS); const g = await c.match(req);
   if (g) return g;
   const r = await fetch(req);

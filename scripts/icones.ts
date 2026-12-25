@@ -10,7 +10,7 @@ const d = (p: Record<string, string>) => { if (!/^[MmLlHhVvCcSsQqTtAaZz0-9 .,-]+
 const linha = (nome: string) => caminhos('vadivam', nome).map((p) => `<path d="${d(p)}"/>`).join('');
 
 // Botões: Vadivam, traço na cor do texto.
-const ICONES = { seta: 'arrow-right', volta: 'arrow-left', desce: 'arrow-down', vai: 'chevron-right', sobe: 'chevron-up', certo: 'check', fecha: 'x', apaga: 'delete', mais: 'plus', menos: 'minus', lixo: 'trash', lapis: 'pencil', cupom: 'ticket-percent', relogio: 'clock', contraste: 'contrast', alcance: 'arrow-down-to-line', letra: 'a-large-small', ouvir: 'volume-2', dedo: 'pointer', sacola: 'shopping-bag', busca: 'search' };
+const ICONES = { seta: 'arrow-right', volta: 'arrow-left', desce: 'arrow-down', vai: 'chevron-right', sobe: 'chevron-up', certo: 'check', fecha: 'x', apaga: 'delete', mais: 'plus', menos: 'minus', lixo: 'trash', lapis: 'pencil', cupom: 'ticket-percent', relogio: 'clock', contraste: 'contrast', alcance: 'arrow-down-to-line', letra: 'a-large-small', ouvir: 'volume-2', dedo: 'pointer', sacola: 'shopping-bag', busca: 'search', recado: 'message-square-text', trocar: 'settings-2', desfaz: 'undo-2', pessoa: 'user' };
 // Blocos de escolha: os mesmos traços, grandes.
 const TRACOS = { bandeja: 'utensils', sacola: 'shopping-bag', pix: 'scan-qr-code' };
 // Figuras de produto: Sticker, sem o recorte branco, a sombra e as estrelinhas, e nas cores da loja. A cor dita é a do corpo; as outras viram a clara.

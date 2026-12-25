@@ -20,7 +20,7 @@ import { CONFIG_PADRAO } from './tipos.ts';
 import { ESTILOS_DO_VIDRO } from './vidro.ts';
 
 const TIPOS: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
-const CSP = `default-src 'self'; style-src 'self' ${ESTILOS_DO_VIDRO.join(' ')}; img-src 'self' https: http: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
+const CSP = `default-src 'self'; style-src 'self' ${ESTILOS_DO_VIDRO.join(' ')}; img-src 'self' https: http: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'`;
 const HORA = 3_600_000; const SESSAO_S = 30 * 86_400; const APARELHO_S = 400 * 86_400;
 
 function carregarPublico(pasta: string) {
@@ -130,8 +130,8 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
     if (!existsSync(destino)) await writeFile(destino, b, { mode: 0o600 });
     return `/imagens/${nome}`;
   };
-  painel('PUT', '/logo', async (c, l) => { const i = await guardarImagem(c); lojas.salvarLogo(lojas.obter(l.id), i); return { logo: i }; });
-  painel('DELETE', '/logo', (_c, l) => { lojas.salvarLogo(l, null); return { ok: true }; });
+  /** Guarda a imagem e devolve o endereço. Quem a põe na loja é o PATCH, junto com o resto: ou muda tudo, ou nada. */
+  painel('POST', '/imagens', async (c) => ({ imagem: await guardarImagem(c) }));
 
   painel('GET', '/catalogo', (_c, l) => { const x = catalogo.listar(db, l.id); return { ...x, produtos: x.produtos.map((p) => ({ ...p, imagem: p.foto ?? p.imagem })), etiquetas: catalogo.ETIQUETAS }; });
   const mudouCatalogo = (l: Loja) => lojas.avisarTotens(l.id);
@@ -234,15 +234,15 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
   });
 
   // ── Totem ──
-  totem('GET', '/estado', (c, a) => {
-    c.gravarCookie('aparelho', c.cookie('aparelho')!, APARELHO_S);
-    const l = lojas.obter(a.loja_id); const meio = lojas.meioPix(l); const cat = catalogo.listar(db, l.id); const dia = pedidos.diaDe(Date.now());
+  /** O que o totem precisa saber para se desenhar. A prévia do painel usa o mesmo, com um aparelho de mentira. */
+  const estadoDe = (l: Loja, aparelho: { nome: string; letra: string; imprime: boolean }, ultimoNumero: number) => {
+    const meio = lojas.meioPix(l); const cat = catalogo.listar(db, l.id); const dia = pedidos.diaDe(Date.now());
     const agora = Date.now(); const promos = lojas.aceitaPromocao(l) ? promocoes.dePreco(db, l.id, cfg.fuso, agora) : []; const sabe = aprendido(l.id);
     // Categoria fora do horário some da tela: café da manhã não aparece no jantar.
     const naHora = new Set(cat.categorias.filter((x) => dentro(x.horarios, cfg.fuso, agora)).map((x) => x.id));
     const produtos = cat.produtos.filter((p) => !p.categoria_id || naHora.has(p.categoria_id)); const usadas = new Set(produtos.map((p) => p.categoria_id)); const ativos = new Set(produtos.map((p) => p.id));
     return {
-      versao, aparelho: { nome: a.nome, letra: a.letra, imprime: !!a.imprime }, dia, fuso: cfg.fuso, ultimoNumero: pedidos.ultimoNumero(a, dia),
+      versao, aparelho, dia, fuso: cfg.fuso, ultimoNumero,
       loja: { nome: l.nome, ...l.config, caixa: lojas.temCaixa(l), aberto: lojas.aberta(l), abertoPdv: l.sincronia.aberto !== false, cupons: lojas.aceitaPromocao(l) && promocoes.listar(db, l.id).some((p) => p.tipo === 'cupom' && p.ativo), espera: l.config.mostrarEspera ? inteligencia.espera(db, l.id) : null, pix: meio !== null, pedeDocumento: meio?.pedeDocumento ?? false, codigosNoCupom: codigosNoCupom(l) },
       categorias: cat.categorias.filter((x) => usadas.has(x.id)).map(({ id, nome }) => ({ id, nome })),
       populares: inteligencia.populares(sabe, cfg.fuso, agora).filter((x) => ativos.has(x)).slice(0, 8),
@@ -252,7 +252,12 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
         return { id: p.id, categoria: p.categoria_id, nome: p.nome, descricao: p.descricao, preco, ...(promocao ? { precoCheio: p.preco, promocao } : {}), imagem: p.foto ?? p.imagem, codigo: p.codigo, disponivel: catalogo.aVenda(p), destaque: !!p.destaque, etiquetas: p.etiquetas, ...(p.estoque !== null ? { estoque: p.estoque } : {}), adicionais: p.adicionais };
       }),
     };
+  };
+  totem('GET', '/estado', (c, a) => {
+    c.gravarCookie('aparelho', c.cookie('aparelho')!, APARELHO_S);
+    return estadoDe(lojas.obter(a.loja_id), { nome: a.nome, letra: a.letra, imprime: !!a.imprime }, pedidos.ultimoNumero(a, pedidos.diaDe(Date.now())));
   });
+  painel('GET', '/previa', async (_c, l) => ({ estado: estadoDe(l, { nome: 'Prévia', letra: 'A', imprime: false }, 0), qr: await QRCode.toString('PREVIA: este QR nao cobra nada', { type: 'svg', margin: 0 }) }));
   totem('GET', '/eventos', (c, a) => { eventos.ouvir(`aparelho:${a.id}`, c.res); });
   totem('PUT', '/pedidos/:id', async (c, a) => { limites.pedido.usar(a.id); return pedidos.criar(a, c.params.id, await c.corpo()); });
   totem('GET', '/pedidos/:id', (c, a) => pedidos.consultarNoTotem(a, c.params.id));
@@ -275,7 +280,7 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
   });
 
   // ── TV de senhas ──
-  rotas.em('GET', '/api/senhas/estado', (c) => { const a = aparelhoDe(c, 'senhas'); c.gravarCookie('tela', c.cookie('tela')!, APARELHO_S); const l = lojas.obter(a.loja_id); return { versao, loja: { nome: l.nome, cor: l.config.cor, logo: l.config.logo }, espera: inteligencia.espera(db, l.id), ...pedidos.paraSenhas(l.id) }; });
+  rotas.em('GET', '/api/senhas/estado', (c) => { const a = aparelhoDe(c, 'senhas'); c.gravarCookie('tela', c.cookie('tela')!, APARELHO_S); const l = lojas.obter(a.loja_id); return { versao, loja: { nome: l.nome, cor: l.config.cor, logo: l.config.logo, fundo: l.config.fundo, cantos: l.config.cantos }, espera: inteligencia.espera(db, l.id), ...pedidos.paraSenhas(l.id) }; });
   rotas.em('GET', '/api/senhas/eventos', (c) => { const a = aparelhoDe(c, 'senhas'); eventos.ouvir([`senhas:${a.loja_id}`, `aparelho:${a.id}`], c.res); });
   totem('POST', '/pedidos/:id/desistir', (c, a) => pedidos.desistir(a, c.params.id));
 

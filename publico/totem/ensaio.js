@@ -1,6 +1,10 @@
-// O "servidor" da vitrine: responde dentro do próprio navegador, com o cardápio da demonstração. Nada sai do aparelho.
+// O totem de ensaio: responde dentro do próprio navegador. Serve à prévia do painel (o cardápio vem da página que a abriu)
+// e à vitrine (vem de dados.js). Pedido e Pix são de mentira, e nada sai do aparelho.
 (() => {
-  const { estado, qr } = window.VITRINE, pedidos = new Map(), deVerdade = window.fetch.bind(window); let numero = 0;
+  const dentro = !window.VITRINE; const { estado, qr } = window.VITRINE ?? window.parent.VITRINE, pedidos = new Map(), deVerdade = window.fetch.bind(window); let numero = 0;
+  // Dentro do painel, no mesmo endereço do totem de verdade: a prévia guarda tudo na memória e não encosta na fila de pedidos nem na contagem das senhas dele.
+  window.ENSAIO = true;
+  if (dentro) { const m = new Map(); Object.defineProperty(window, 'localStorage', { configurable: true, value: { getItem: (k) => m.get(k) ?? null, setItem: (k, x) => void m.set(k, String(x)), removeItem: (k) => void m.delete(k) } }); }
   const responder = (corpo, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { 'content-type': 'application/json' } });
   const erro = (status, codigo, mensagem) => responder({ erro: { codigo, mensagem } }, status);
   const mostrar = (p) => {
@@ -26,7 +30,7 @@
     if (m) { const p = pedidos.get(m[1]); if (!p) return erro(404, 'NAO_ENCONTRADO', 'Pedido não encontrado.'); if (m[2] && p.estado === 'aguardando_pagamento') p.estado = 'cancelado'; return responder(mostrar(p)); }
     return responder({ ok: true });
   };
-  window.EventSource = class { constructor() { this.readyState = 1; setTimeout(() => this.onopen?.(), 0); } addEventListener() {} close() { this.readyState = 2; } };
+  window.EventSource = class { constructor() { this.readyState = 1; setTimeout(() => this.onopen?.(), 0); } addEventListener(tipo, f) { if (tipo === 'atualizar') window.mudou = f; } close() { this.readyState = 2; } };
   // O aparelho guarda o estado para funcionar sem internet; na vitrine não há aplicativo para instalar.
   if ('serviceWorker' in navigator) navigator.serviceWorker.register = () => Promise.resolve();
 })();

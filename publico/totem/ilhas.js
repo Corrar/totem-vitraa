@@ -48,11 +48,11 @@ function apagar() {
 function quebrou(e) { if (!kit) return; console.warn('Sem vidro neste aparelho:', e?.message ?? 'uma peça falhou'); apagar(); kit = null; document.documentElement.classList.remove('com-vidro'); guardado('vidro-descansa', String(Date.now() + 7 * 86_400_000)); }
 
 /** Troca a tela atrás de uma onda da cor da loja. O pedido nunca espera o enfeite: se ele não tocar, ou demorar, a tela troca do mesmo jeito. */
-export function virarTela(mudar, cor) {
+export function virarTela(mudar, loja) {
   let foi = false; const uma = () => { if (!foi) { foi = true; mudar(); } };
   if (!pode()) return uma();
-  const limite = setTimeout(uma, 1800); const p = paleta(cor);
-  try { if (kit.virar([p.forte, p.noite, p.brilho, p.suave], uma)) return; } catch { /* segue sem a onda */ }
+  const limite = setTimeout(uma, 1800); const p = paleta(loja.cor, loja.fundo);
+  try { if (kit.virar([p.forte, p.cor, p.noite, p.suave], uma)) return; } catch { /* segue sem a onda */ }
   clearTimeout(limite); uma();
 }
 

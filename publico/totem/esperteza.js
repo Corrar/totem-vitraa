@@ -38,6 +38,11 @@ export function procurar(produtos, categorias, busca, max = 24) {
   return achados.filter((a) => !exato || a.nota < 3 * termos.length).sort((a, b) => a.nota - b.nota || a.ordem - b.ordem).slice(0, max).map((a) => a.p);
 }
 
+/** O que dá para pedir "sem", tirado da descrição ("Pão, hambúrguer, queijo e alface"). Só vale se a descrição for mesmo uma lista de ingredientes. */
+export function tiraveis(descricao) {
+  const partes = (descricao ?? '').replace(/[.!].*$/s, '').split(/,|;|\+|\s(?:e|com)\s/i).map((x) => x.trim().toLowerCase().replace(/ (n[ao]s?|d[ao]s?|em|ao|à) .*/, '')).filter(Boolean); if (partes.length < 3) return [];
+  return [...new Set(partes)].filter((x) => x.length > 2 && x.length <= 20 && x.split(/\s+/).length <= 3 && !/\d|^(p[ãa]o|hamb|blend|burger|carne|massa|bife|feito|servid|acompanha|por[çc])/.test(x)).slice(0, 6);
+}
 /** O que costuma ir junto com o que já está na sacola; sem histórico, os destaques de outra seção. */
 export function sugerir(est, itens, valor, max = 3) {
   const na = new Set(itens.map((i) => i.produtoId)); const por = new Map(est.produtos.map((p) => [p.id, p])); const cats = new Set([...na].map((id) => por.get(id)?.categoria));

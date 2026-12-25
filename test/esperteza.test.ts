@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 // @ts-expect-error: arquivo do navegador, sem tipos
-import { procurar, sugerir } from '../publico/totem/esperteza.js';
+import { procurar, sugerir, tiraveis } from '../publico/totem/esperteza.js';
 // @ts-expect-error: arquivo do navegador, sem tipos
 import { FRASES } from '../publico/totem/idiomas.js';
 
@@ -26,4 +26,8 @@ test('toda frase da tela tem inglês e espanhol, com os mesmos campos', () => {
   const app = readFileSync(new URL('../publico/totem/app.js', import.meta.url), 'utf8'); const usadas = [...app.matchAll(/\bt\('((?:[^'\\]|\\.)+)'/g)].map((m) => m[1]); assert.ok(usadas.length > 60);
   for (const f of usadas) assert.equal(FRASES[f]?.length, 2, `sem tradução: ${f}`);
   const campos = (s: string) => [...s.matchAll(/\{\w+\}/g)].map(String).sort().join(); for (const [f, ts] of Object.entries(FRASES as Record<string, string[]>)) for (const x of ts) assert.equal(campos(x), campos(f), f);
+});
+test('“sem”: tira só ingrediente que dá para tirar, e só de descrição que é lista', () => {
+  assert.deepEqual(tiraveis('Hambúrguer, queijo, alface, tomate e maionese da casa'), ['queijo', 'alface', 'tomate', 'maionese']);
+  for (const d of ['', null, 'Serve duas pessoas', 'Feito na hora, 400 ml', 'Chocolate e biscoito, 500 ml']) assert.deepEqual(tiraveis(d).filter((x: string) => /\d|serve|feito/.test(x)), [], String(d));
 });

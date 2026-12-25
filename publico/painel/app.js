@@ -1,4 +1,5 @@
-import { $, api, aplicarCor, html, pintar, realce, reais } from '/comum/util.js';
+import { $, api, aplicarMarca, html, pintar, reais } from '/comum/util.js';
+import { identidade } from '/comum/identidade.js';
 import { aDescontar, codigos, imprimir } from '/comum/cupom.js';
 import { vestirListas } from '/comum/vidro.js';
 import { numeros } from '/painel/numeros.js';
@@ -12,7 +13,7 @@ const lerLoja = async () => { const l = await api('GET', P + 'loja'); return { .
 // ── Entrar ──
 async function comecar() {
   try { loja = await lerLoja(); } catch (e) { if (e.status === 401) return telaEntrada(); pintar(app, html`<p class="carregando falha">${e.message}</p>`); setTimeout(comecar, 4000); return; }
-  aplicarCor(loja.cor); ouvir(); await contar(); rota();
+  aplicarMarca(loja); ouvir(); await contar(); rota();
 }
 async function telaEntrada() {
   const { primeiraVez } = await api('GET', P + 'inicio'); let criar = primeiraVez;
@@ -28,7 +29,7 @@ function sair() { eventos?.close(); eventos = null; loja = null; fechar(); void 
 quandoSair(() => loja && sair());
 
 // ── Casca ──
-const PAGINAS = { pedidos: ['Pedidos', pedidos], numeros: ['Números e dicas', numeros], produtos: ['Produtos', produtos], promocoes: ['Promoções', (c) => promocoes(c, loja, rota)], aparelhos: ['Aparelhos', aparelhos], conexao: ['Conexão com o PDV', conexao], pix: ['Pix', pix], loja: ['Loja e aparência', aparencia] };
+const PAGINAS = { pedidos: ['Pedidos', pedidos], numeros: ['Números e dicas', numeros], produtos: ['Produtos', produtos], promocoes: ['Promoções', (c) => promocoes(c, loja, rota)], aparelhos: ['Aparelhos', aparelhos], conexao: ['Conexão com o PDV', conexao], pix: ['Pix', pix], identidade: ['Identidade visual', aIdentidade], loja: ['Loja e atendimento', aLoja] };
 const pagina = () => (location.hash.slice(2).split('?')[0] in PAGINAS ? location.hash.slice(2).split('?')[0] : 'pedidos');
 let vez = 0, busca = '';
 /** `quieta`: atualiza sem apagar a tela antes, para quem está usando. */
@@ -237,24 +238,24 @@ async function pix(c) {
   if ($('[data-tira]', c)) $('[data-tira]', c).onclick = async () => { if (await confirmar('Desligar o Pix?', 'O totem passa a oferecer só o pagamento no caixa.', 'Desligar')) { try { await api('DELETE', P + 'pix'); } catch (e) { avisar(e.message); } rota(); } };
 }
 
+// ── Identidade visual ──
+async function aIdentidade(c) {
+  loja = await lerLoja(); const previa = await api('GET', P + 'previa');
+  pintar(c, html`<div class="topo"><h1>Identidade visual</h1></div><p class="nota">O logo, a cor e as fotos da loja vestem o totem inteiro e a TV de senhas. O que você muda aparece na prévia; o totem só muda quando você salva.</p><div data-editor></div>`);
+  identidade($('[data-editor]', c), { loja, previa, aviso: () => avisar('Salvo. O totem já mudou.'), salvar: async (campos, imagens) => {
+    const enderecos = {}; for (const [qual, x] of Object.entries(imagens)) enderecos[qual] = x ? (await api('POST', P + 'imagens', x, { tipo: x.type, tempo: 60_000 })).imagem : null;
+    await api('PATCH', P + 'loja', { ...campos, ...enderecos }); loja = await lerLoja(); aplicarMarca(loja); menu(); return loja;
+  } });
+}
+
 // ── Loja ──
-const blocoLogo = () => html`<h2>Logo</h2>${loja.logo ? html`<p class="previa noite"><img src="${loja.logo}" alt="Logo atual" width="140"></p>` : ''}<form data-logo><label>Arquivo<small>PNG com fundo transparente e letra clara fica melhor: ele aparece sobre fundo escuro.</small><input type="file" name="logo" accept="image/png,image/jpeg,image/webp" required></label><p class="fila"><button class="b p">Enviar</button>${loja.logo ? html`<button type="button" class="b perigo" data-sem-logo>Tirar o logo</button>` : ''}</p></form>`;
-async function aparencia(c) {
+async function aLoja(c) {
   loja = await lerLoja();
-  pintar(c, html`<h1>Loja e aparência</h1><form data-loja class="bloco"><div class="lado-a-lado">${campo('Nome da loja', 'nome', loja.nome, { obrigatorio: true })}${campo('Chamada da tela inicial', 'chamada', loja.chamada, { obrigatorio: true })}</div><div class="fila"><label>Cor<input type="color" name="cor" value="${loja.cor}"></label><div class="previa noite"><span data-pn>${loja.nome}</span><b data-pc>${realce(loja.chamada)}</b></div></div>
-    <div class="lado-a-lado">${lista('Tipo de loja', 'modo', loja.modo, [['comida', 'Comida: cardápio e senha'], ['varejo', 'Varejo: passa os produtos no leitor']])}${lista('Nome do cliente', 'nomeCliente', loja.nomeCliente, [['nao', 'Não perguntar'], ['opcional', 'Perguntar, pode pular'], ['obrigatorio', 'Sempre exigir']])}${campo('Segundos parado até perguntar “Ainda está aí?”', 'ociosidadeS', loja.ociosidadeS, { tipo: 'number', min: 20, max: 600 })}</div>${campo('Mensagem no fim do cupom', 'rodape', loja.rodape)}${marca('Perguntar se é para comer aqui ou levar', 'perguntarConsumo', loja.perguntarConsumo)}${marca('Aceitar pagamento no caixa', 'caixa', loja.caixa)}${marca('Sugerir o que combina antes de pagar', 'sugerir', loja.sugerir)}${marca('Deixar o cliente escrever observação (sem cebola)', 'observacoes', loja.observacoes)}${marca('Mostrar o tempo de espera, calculado pelos últimos pedidos prontos', 'mostrarEspera', loja.mostrarEspera)}<h3>Horário de funcionamento</h3><div data-h></div><p><button class="b p">Salvar</button></p></form>
-    <div class="bloco" data-bloco-logo></div>
+  pintar(c, html`<h1>Loja e atendimento</h1><form data-loja class="bloco"><p class="nota">Nome, logo, cor e fotos ficam em <a href="#/identidade">Identidade visual</a>.</p>
+    <div class="lado-a-lado">${lista('Tipo de loja', 'modo', loja.modo, [['comida', 'Comida: cardápio e senha'], ['varejo', 'Varejo: passa os produtos no leitor']])}${lista('Nome do cliente', 'nomeCliente', loja.nomeCliente, [['nao', 'Não perguntar'], ['opcional', 'Oferecer na hora de pagar'], ['obrigatorio', 'Sempre exigir']])}${campo('Segundos parado até perguntar “Ainda está aí?”', 'ociosidadeS', loja.ociosidadeS, { tipo: 'number', min: 20, max: 600 })}</div>${campo('Mensagem no fim do cupom', 'rodape', loja.rodape)}${marca('Perguntar se é para comer aqui ou levar', 'perguntarConsumo', loja.perguntarConsumo)}${marca('Aceitar pagamento no caixa', 'caixa', loja.caixa)}${marca('Sugerir o que combina com o pedido', 'sugerir', loja.sugerir)}${marca('Deixar o cliente escrever observação (sem cebola)', 'observacoes', loja.observacoes)}${marca('Mostrar o tempo de espera, calculado pelos últimos pedidos prontos', 'mostrarEspera', loja.mostrarEspera)}<h3>Horário de funcionamento</h3><div data-h></div><p><button class="b p">Salvar</button></p></form>
     <div class="bloco"><h2>Trocar a senha</h2><form data-senha><div class="lado-a-lado">${campo('Senha atual', 'atual', '', { tipo: 'password', obrigatorio: true, auto: 'current-password' })}${campo('Senha nova', 'nova', '', { tipo: 'password', obrigatorio: true, auto: 'new-password', ajuda: 'Pelo menos 10 caracteres.' })}</div><p><button class="b">Trocar a senha</button></p></form></div>`);
   const f = $('[data-loja]', c); const lerHorarios = horarios($('[data-h]', f), loja.horarios, 'Sempre aberto. Com horário, o totem fecha e abre sozinho.');
-  f.addEventListener('input', () => { aplicarCor(f.elements.cor.value); $('[data-pn]', f).textContent = f.elements.nome.value; pintar($('[data-pc]', f), realce(f.elements.chamada.value)); });
-  formulario(f, async (d) => { await api('PATCH', P + 'loja', { nome: d.nome, chamada: d.chamada, cor: d.cor, modo: d.modo, nomeCliente: d.nomeCliente, ociosidadeS: Number(d.ociosidadeS), rodape: d.rodape, perguntarConsumo: Boolean(d.perguntarConsumo), caixa: Boolean(d.caixa), sugerir: Boolean(d.sugerir), observacoes: Boolean(d.observacoes), mostrarEspera: Boolean(d.mostrarEspera), horarios: lerHorarios() }); loja = await lerLoja(); avisar('Salvo. O totem já mudou.'); rota(); });
-  // Só o bloco do logo muda: redesenhar a página apagaria o que já foi digitado nos outros campos.
-  const pintarLogo = () => {
-    const b = $('[data-bloco-logo]', c); pintar(b, blocoLogo());
-    formulario($('form', b), async (d) => { await api('PUT', P + 'logo', await reduzir(d.logo, 700, 'image/png'), { tipo: 'image/png', tempo: 60_000 }); loja = await lerLoja(); avisar('Logo trocado.'); pintarLogo(); });
-    if ($('[data-sem-logo]', b)) $('[data-sem-logo]', b).onclick = async () => { try { await api('DELETE', P + 'logo'); loja = await lerLoja(); pintarLogo(); } catch (e) { avisar(e.message); } };
-  };
-  pintarLogo();
+  formulario(f, async (d) => { await api('PATCH', P + 'loja', { modo: d.modo, nomeCliente: d.nomeCliente, ociosidadeS: Number(d.ociosidadeS), rodape: d.rodape, perguntarConsumo: Boolean(d.perguntarConsumo), caixa: Boolean(d.caixa), sugerir: Boolean(d.sugerir), observacoes: Boolean(d.observacoes), mostrarEspera: Boolean(d.mostrarEspera), horarios: lerHorarios() }); loja = await lerLoja(); avisar('Salvo. O totem já mudou.'); rota(); });
   formulario($('[data-senha]', c), async (d, x) => { await api('POST', P + 'senha', d); x.reset(); avisar('Senha trocada. As outras sessões saíram.'); });
 }
 vestirListas();

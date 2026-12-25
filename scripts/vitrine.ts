@@ -20,9 +20,10 @@ rmSync(saida, { recursive: true, force: true }); mkdirSync(saida, { recursive: t
 for (const p of ['comum', 'fontes', 'totem', 'vidro']) if (existsSync(join(raiz, 'publico', p))) cpSync(join(raiz, 'publico', p), join(saida, p), { recursive: true });
 rmSync(join(saida, 'totem', 'sw.js')); cpSync(join(dados, 'imagens'), join(saida, 'imagens'), { recursive: true });
 const qr = await QRCode.toString('DEMONSTRACAO: este QR nao cobra nada', { type: 'svg', margin: 0, errorCorrectionLevel: 'M' });
-writeFileSync(join(saida, 'dados.js'), `window.VITRINE = ${JSON.stringify({ estado, qr }).replaceAll('<', '\\u003c')};\n`);
-cpSync(join(import.meta.dirname, 'vitrine-servidor.js'), join(saida, 'servidor.js'));
+writeFileSync(join(saida, 'dados.js'), `window.VITRINE = ${JSON.stringify({ estado, qr }).replaceAll('<', '\\u003c')};\ntry { Object.assign(window.VITRINE.estado.loja, JSON.parse(localStorage.getItem('vitrine-marca'))); } catch { /* navegador sem memória: fica a marca de fábrica */ }\n`);
+// `/marca/`: experimentar outra identidade. O que a pessoa salva lá veste também o totem em tela cheia.
+cpSync(join(import.meta.dirname, 'vitrine-marca'), join(saida, 'marca'), { recursive: true }); mkdirSync(join(saida, 'painel')); cpSync(join(raiz, 'publico', 'painel', 'estilo.css'), join(saida, 'painel', 'estilo.css'));
 const pagina = join(saida, 'totem', 'index.html'), html = readFileSync(pagina, 'utf8'), app = '<script type="module" src="/totem/app.js"></script>';
 if (!html.includes(app)) throw new Error('O index.html do totem mudou: ajuste a vitrine.');
-writeFileSync(pagina, html.replace(app, `<script src="/dados.js"></script>\n<script src="/servidor.js"></script>\n${app}`).replace('<title>Totem</title>', '<title>Totem (demonstração)</title>\n<meta name="robots" content="noindex">'));
+writeFileSync(pagina, html.replace(app, `<script src="/dados.js"></script>\n<script src="/totem/ensaio.js"></script>\n${app}`).replace('<title>Totem</title>', '<title>Totem (demonstração)</title>\n<meta name="robots" content="noindex">'));
 rmSync(dados, { recursive: true, force: true }); console.log(`Vitrine pronta em ${saida}`); process.exit(0);

@@ -33,7 +33,7 @@ test('produto aberto na tela: mudança em outro não fecha; mudança nele avisa'
 test('observação vai para o item certo mesmo se outro sai da sacola no meio', async () => {
   const { d, novo } = await loja(); const um = await novo('Pastel', 900); await novo('Coxinha', 700);
   const t = await totem(d); const { p } = t; await p.click('.tocar'); await p.click('.cartao:has-text("Pastel")'); await p.click('.cartao:has-text("Coxinha")'); await p.click('.ver'); await p.click('dialog [data-acao=obs] >> nth=1'); await muda(d, um, { disponivel: false }); await p.locator('#recado:has-text("acabou")').waitFor();
-  for (const c of 'SAL') await p.click(`.tecla[data-v=${c}]`); await p.click('[data-acao=obs-ok]'); await p.click('.ver'); await p.click('dialog [data-acao=fechar-pedido]'); await p.locator('.fim .senha, h1:has-text("pagar")').first().waitFor(); if (await p.locator('[data-acao=pagar]').isVisible()) await p.click('[data-acao=pagar]'); await p.locator('.fim .senha').waitFor();
+  for (const c of 'SAL') await p.click(`.tecla[data-v=${c}]`); await p.click('[data-acao=obs-ok]'); await p.click('dialog [data-acao=fechar-pedido]'); await p.locator('.fim .senha, h1:has-text("pagar")').first().waitFor(); if (await p.locator('[data-acao=pagar]').isVisible()) await p.click('[data-acao=pagar]'); await p.locator('.fim .senha').waitFor();
   const [x] = await pedidos(d); assert.deepEqual(x.itens.map((i: any) => [i.nome, i.obs]), [['Coxinha', 'Sal']]); await t.ctx.close();
 });
 test('contraste ligado na tela inicial e ninguém mexeu: volta ao normal', async () => {

@@ -134,3 +134,13 @@ test('Pix: prazo vencido cancela sozinho, mesmo com o totem desligado', async ()
     assert.equal(x.amb.app.pedidos.ler(p.id)!.estado, 'cancelado'); assert.equal(x.cob.get('1').status, 'cancelled');
   } finally { await x.fim(); }
 });
+test('identidade da loja: vale o que o editor manda, chega ao totem, à TV e à prévia, e o que não serve é recusado', async () => {
+  const dono = await a.loja('Restaurante e Pizzaria Bella Napoli'), t = await a.aparelho(dono), loja = async () => (await t.ok('GET', '/api/totem/estado')).loja, PNG = new Uint8Array(Buffer.from('\x89PNG\r\n\x1a\n0000', 'latin1'));
+  const nova = await loja(); assert.deepEqual([nova.fundo, nova.cantos, nova.capa, nova.nomeCurto], ['escuro', 'suaves', null, '']);
+  await dono.ok('PATCH', '/api/painel/loja', { fundo: 'cor', cantos: 'redondos', nomeCurto: 'Bella', cor: '#AA1122' }); const capa = (await dono.ok('POST', '/api/painel/imagens', PNG)).imagem; assert.equal((await loja()).capa, null, 'guardar a imagem ainda não muda a loja'); await dono.ok('PATCH', '/api/painel/loja', { capa });
+  const x = await loja(); assert.deepEqual([x.fundo, x.cantos, x.nomeCurto, x.cor], ['cor', 'redondos', 'Bella', '#aa1122']); assert.match(x.capa, /^\/imagens\//); assert.equal(x.capa, capa);
+  const previa = await dono.ok('GET', '/api/painel/previa'); assert.equal(previa.estado.loja.fundo, 'cor'); assert.equal(previa.estado.loja.capa, capa); assert.match(previa.qr, /^<svg/);
+  for (const ruim of [{ fundo: 'roxo' }, { cantos: 'tortos' }, { nomeCurto: 'x'.repeat(23) }, { cor: 'red' }, { cor: '#fff' }, { logo: 'https://outro.site/x.png' }, { logo: '/imagens/../x.png' }, { capa: 'data:image/png;base64,AAAA' }, { capa: 5 }, { logo: null, capa: null, chamada: '  ' }]) assert.equal((await dono.chamar('PATCH', '/api/painel/loja', ruim)).status, 400, JSON.stringify(ruim)); assert.equal((await loja()).fundo, 'cor');
+  assert.ok((await dono.chamar('POST', '/api/painel/imagens', new Uint8Array(Buffer.from('<svg onload=alert(1)>')))).status >= 400); assert.equal((await loja()).capa, capa); await dono.ok('PATCH', '/api/painel/loja', { capa: null }); assert.equal((await loja()).capa, null);
+  assert.equal((await a.cliente().chamar('GET', '/api/painel/previa')).status, 401); assert.equal((await t.chamar('GET', '/api/painel/previa')).status, 401, 'o totem não lê o painel');
+});

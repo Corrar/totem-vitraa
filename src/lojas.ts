@@ -26,6 +26,8 @@ const url = (v: unknown, campo: string): string => {
 /** Onde fica o catálogo, sem o que vem depois do `?`: trocar só a chave no endereço não é trocar de PDV. */
 const lugar = (u: string) => { const x = new URL(u); return x.host + x.pathname; };
 
+/** Só endereço de imagem que o próprio servidor deu. */
+const endereco = (x: unknown): string | null => { if (x === null) return null; if (typeof x === 'string' && /^\/imagens\/[0-9a-f]{32}\.(png|jpg|webp)$/.test(x)) return x; throw invalido('Imagem: envie de novo.'); };
 export class Lojas {
   private readonly sincronizando = new Map<string, Promise<Sincronia>>();
   readonly db: Banco; readonly cfg: Config; readonly cofre: Cofre; private readonly eventos: Eventos;
@@ -63,6 +65,10 @@ export class Lojas {
       ...c,
       modo: 'modo' in b ? umDe(b.modo, 'Tipo de loja', ['comida', 'varejo'] as const) : c.modo,
       cor: 'cor' in b ? texto(b.cor, 'Cor', 7).toLowerCase() : c.cor,
+      fundo: 'fundo' in b ? umDe(b.fundo, 'Fundo', ['escuro', 'cor', 'claro'] as const) : c.fundo,
+      logo: 'logo' in b ? endereco(b.logo) : c.logo, capa: 'capa' in b ? endereco(b.capa) : c.capa,
+      cantos: 'cantos' in b ? umDe(b.cantos, 'Cantos', ['retos', 'suaves', 'redondos'] as const) : c.cantos,
+      nomeCurto: 'nomeCurto' in b ? opcional(b.nomeCurto, 'Nome curto', 22) ?? '' : c.nomeCurto,
       chamada: 'chamada' in b ? texto(b.chamada, 'Frase da tela inicial', 60) : c.chamada,
       rodape: 'rodape' in b ? opcional(b.rodape, 'Rodapé do cupom', 120) ?? '' : c.rodape,
       perguntarConsumo: 'perguntarConsumo' in b ? logico(b.perguntarConsumo, 'Comer aqui ou levar') : c.perguntarConsumo,
@@ -81,7 +87,6 @@ export class Lojas {
     this.db.prepare('UPDATE lojas SET nome = ?, config = ? WHERE id = ?').run(nome, JSON.stringify(nova), l.id);
     this.avisarTotens(l.id);
   }
-  salvarLogo(l: Loja, logo: string | null) { this.db.prepare('UPDATE lojas SET config = ? WHERE id = ?').run(JSON.stringify({ ...l.config, logo }), l.id); this.avisarTotens(l.id); }
 
   /** Segredo em branco mantém o que já está guardado. */
   lerConector(l: Loja, b: Record<string, unknown>): ConfigConector {
