@@ -1,0 +1,97 @@
+/* A cara de cartaz: cor cheia, letra gorda e a comida recortada, grande, saindo da moldura. Vem depois de estilo.css.
+   Foto recortada tem a classe `solta` (comum/util.js, `recortada`). Foto comum continua como sempre foi. */
+.solta { object-fit: contain !important; background: none !important; border-radius: 0 !important; }
+
+/* ── Botões: pílulas gordas ── */
+.principal, .segundo, .toque, .quero { border-radius: var(--pilula); font-family: var(--letreiro); font-weight: 800; letter-spacing: 0; } :is(.acoes, .fecho) > :is(.principal, .segundo), .volta { text-transform: none; letter-spacing: 0; }
+.principal .preco { letter-spacing: 0; }
+
+/* ── Início ── */
+.inicio .toque { justify-self: stretch; font-size: clamp(22px, 4.6vmin, max(64px, 4.96vmin)); padding: .85em 1.2em; animation-name: chama; }
+.chamada { letter-spacing: var(--aperto); line-height: .94; }
+.disco.com-recorte { position: absolute; z-index: -1; inset: 0; width: auto; aspect-ratio: auto; border-radius: 0; background: none; overflow: visible; animation: none; grid-template: 100% / 100%; }
+.heroi:has(.com-recorte) { isolation: isolate; align-content: end; }
+/* O sol atrás da comida: um círculo só, de um tom mais claro que o fundo. */
+.disco.com-recorte::before { content: ''; position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(100vmin, 100cqh); aspect-ratio: 1; border-radius: 50%; background: var(--sol); }
+.disco.com-recorte > img { position: relative; }
+.disco.com-recorte > img { grid-area: 1 / 1; width: 100%; height: 100%; min-height: 0; animation: salta .9s var(--mola-viva) backwards; } @keyframes salta { from { opacity: 0; transform: translateY(9%) scale(.72) rotate(-6deg); } 30% { opacity: 1; } }
+.heroi.fica .disco.com-recorte > img { animation: none; }
+:root { --sol: color-mix(in srgb, var(--topo) 84%, #fff); } :root[data-fundo=escuro] { --sol: color-mix(in srgb, var(--halo) 88%, var(--topo)); } :root[data-fundo=claro] { --sol: var(--suave); }
+/* A etiqueta de preço, torta, colada por cima. */
+.etiqueta.cartaz { position: relative; justify-self: end; width: fit-content; max-width: 62%; margin: 0; padding: .55em 1em .6em; border-radius: var(--raio-g); background: #fff; color: #0a0a0a; rotate: -5deg; box-shadow: 0 .5em 1.4em rgba(10, 10, 10, .2); font-size: clamp(16px, min(3.3vmin, 7cqh), max(48px, 3.72vmin)); }
+.cartaz .dizeres { display: grid; grid-template-columns: auto auto; justify-content: start; gap: .15em .55em; } .cartaz em { grid-column: 1 / -1; } .cartaz .preco:first-of-type:nth-child(2) { grid-column: 1 / -1; } .cartaz.larga .dizeres { grid-template-columns: minmax(0, 1fr); } .cartaz.larga .preco { font-size: 1.7em; } .cartaz em { font: 800 1em/1.05 var(--letreiro); text-align: left; text-wrap: balance; } .cartaz .preco { font-size: 1.95em; } .etiqueta.cartaz.troca { animation: cola .5s .1s var(--mola-viva) backwards; } .etiqueta.cartaz.troca .dizeres { animation: none; } @keyframes cola { from { opacity: 0; transform: scale(.5) rotate(9deg); } }
+[data-fundo=claro] .etiqueta.cartaz { background: #0a0a0a; color: #fff; } [data-fundo=claro] .cartaz s { color: #d4d4d4 !important; }
+
+/* ── Comer aqui ou levar: dois cartazes com a comida da loja ── */
+.grande { border-radius: var(--raio-x); box-shadow: none; } .grande b { text-transform: none; letter-spacing: var(--aperto); font-size: clamp(22px, 5.6vmin, max(76px, 5.89vmin)); }
+.grande.com-cena { aspect-ratio: auto; height: min(68vh, 118vmin); padding: 0 0 clamp(16px, 4.4vmin, 60px); grid-template-rows: minmax(0, 1fr) auto; align-content: stretch; gap: clamp(10px, 3vmin, 40px); overflow: hidden; } .com-cena[data-v=levar] { background: var(--frente); color: var(--sobre-frente); }
+.cena { position: relative; width: 100%; min-height: 0; container-type: size; } .cena::before { content: ''; position: absolute; left: 50%; top: 56%; translate: -50% -50%; width: 104cqw; aspect-ratio: 1; border-radius: 50%; background: color-mix(in srgb, currentColor 16%, transparent); }
+/* A comida cresce com o cartaz: a unidade é o que couber, na largura ou na altura. */
+.cena > * { --u: min(1cqw, .74cqh); --x: calc((100cqw - 100 * var(--u)) / 2); --y: calc((100cqh - 128 * var(--u)) / 2); position: absolute; } .cena img { object-fit: contain; object-position: bottom; }
+.cena[data-cena=aqui] img:nth-of-type(1) { left: calc(var(--x) + 5 * var(--u)); bottom: calc(var(--y) + 9 * var(--u)); width: calc(90 * var(--u)); height: calc(72 * var(--u)); z-index: 2; } .cena[data-cena=aqui] img:nth-of-type(2) { left: calc(var(--x) + 3 * var(--u)); bottom: calc(var(--y) + 58 * var(--u)); width: calc(48 * var(--u)); height: calc(68 * var(--u)); rotate: -5deg; } .cena[data-cena=aqui] img:nth-of-type(3) { left: calc(var(--x) + 48 * var(--u)); bottom: calc(var(--y) + 60 * var(--u)); width: calc(50 * var(--u)); height: calc(62 * var(--u)); rotate: 5deg; }
+.bandeja { z-index: 3; left: calc(var(--x) + 3 * var(--u)); bottom: var(--y); width: calc(94 * var(--u)); height: calc(10 * var(--u)); border-radius: calc(2 * var(--u)) calc(2 * var(--u)) calc(6 * var(--u)) calc(6 * var(--u)); background: #0a0a0a; } .bandeja::before { content: ''; position: absolute; inset: 0 calc(-2 * var(--u)) auto; height: calc(3 * var(--u)); border-radius: 9cqw; background: #333; }
+.cena[data-cena=levar] img:nth-of-type(1) { left: calc(var(--x) + 19 * var(--u)); bottom: calc(var(--y) + 60 * var(--u)); width: calc(62 * var(--u)); height: calc(46 * var(--u)); z-index: 1; } .cena[data-cena=levar] img:nth-of-type(2) { left: calc(var(--x) + 12 * var(--u)); bottom: calc(var(--y) + 64 * var(--u)); width: calc(38 * var(--u)); height: calc(62 * var(--u)); rotate: -8deg; } .cena[data-cena=levar] img:nth-of-type(3) { left: calc(var(--x) + 50 * var(--u)); bottom: calc(var(--y) + 66 * var(--u)); width: calc(42 * var(--u)); height: calc(58 * var(--u)); rotate: 8deg; }
+.saco { z-index: 2; left: calc(var(--x) + 12 * var(--u)); bottom: var(--y); width: calc(76 * var(--u)); height: calc(80 * var(--u)); background: linear-gradient(90deg, transparent 84%, rgba(10, 10, 10, .12) 84%), #fff; clip-path: polygon(0 4%, 7% 0, 14% 4%, 21% 0, 28% 4%, 36% 0, 43% 4%, 50% 0, 57% 4%, 64% 0, 72% 4%, 79% 0, 86% 4%, 93% 0, 100% 4%, 96% 100%, 4% 100%); display: grid; place-items: center; } .grande .saco b { display: grid; place-items: center; width: calc(38 * var(--u)); height: calc(38 * var(--u)); border-radius: 50%; background: var(--bloco); color: var(--sobre-bloco); font-size: calc(22 * var(--u)); line-height: 1; }
+
+/* ── Cardápio ── */
+.vitrine > :is(h1, h2) { background: var(--papel); text-transform: none; letter-spacing: var(--aperto); } .vitrine > h1:not(:only-child) { font-size: 2.3em; padding-block: .5em .3em; } .vitrine > h2 { font-size: 1.9em; margin-bottom: .2em; } .casa-topo h1 { font-size: 1.95em; }
+[data-fundo=cor] body:not(.contraste) .categorias .buscar { background: var(--frente); color: var(--sobre-frente); }
+.cartao-foto:has(> .solta) { margin: 1.4em 4px 0; background: var(--suave); } .cartao-foto > .solta { aspect-ratio: 4 / 3; margin-top: -1.4em; padding: 0 .7em .5em; height: calc(100% + 1.4em); width: 100%; }
+.cartao-foto:has(> .solta) { aspect-ratio: 4 / 3; } .cartao-foto > .solta { position: absolute; inset: 0; }
+.cartao-nome { font-family: var(--letreiro); font-weight: 800; font-size: 1.24em; letter-spacing: 0; line-height: 1.08; } .cartao .preco { font-size: 1.6em; }
+.por-mais { background: var(--frente); color: var(--sobre-frente); box-shadow: none; } .por-mais, .tem { width: 2.1em; height: 2.1em; right: .35em; bottom: .35em; }
+.secao > .solta { width: 88%; } .categorias button { font-family: var(--letreiro); font-weight: 800; letter-spacing: 0; } .categorias [aria-current=true] > .solta { scale: 1.06; } body:not(.contraste) .categorias [aria-current=true] { background: var(--bloco); color: var(--miudo); } body:not(.contraste) .categorias [aria-current=true]::after { background: var(--bloco); }
+.faixa-oferta, .faixa-oferta.com-recorte::after { background-image: none; }
+/* Foto comum: a cor da faixa cobre onde fica o texto, e só depois a foto aparece. */
+body:not(.contraste) .faixa-oferta:not(.com-recorte):has(> img)::after { background-image: linear-gradient(90deg, var(--bloco) 52%, color-mix(in srgb, var(--bloco) 76%, transparent) 60%, transparent 84%); } .faixa-oferta { background: var(--bloco); color: var(--sobre-bloco); }
+
+/* ── O produto: a comida inteira em cima da cor ── */
+.escolha-topo.com-recorte > .solta { aspect-ratio: 1; }
+@media (orientation: portrait) and (min-height: 780px) {
+  body:not(.letrona, .alcance) .escolha-topo.com-recorte { --topo-h: clamp(170px, 27vh - 60px, 30vh); grid-template-columns: minmax(0, 1fr); gap: 0; margin: -1.8em calc(var(--beira) * -1) 0; text-align: center; background: linear-gradient(var(--bloco), var(--bloco)) 0 0 / 100% calc(var(--topo-h) * .8) no-repeat; position: relative; }
+  body:not(.letrona, .alcance) .escolha-topo.com-recorte::before { content: ''; position: absolute; left: 50%; top: 0; translate: -50% 0; width: calc(var(--topo-h) * 1.5); height: calc(var(--topo-h) * .8); background: radial-gradient(circle at 50% 62%, color-mix(in srgb, var(--bloco) 84%, #fff) calc(var(--topo-h) * .62), transparent calc(var(--topo-h) * .62 + 1px)); }
+  body:not(.letrona, .alcance) .escolha-topo.com-recorte > .solta { position: relative; aspect-ratio: auto; height: var(--topo-h); padding: 1.6vh 4vw 0; animation: salta .7s .12s var(--mola-viva) backwards; } body:not(.letrona, .alcance) .escolha-topo.com-recorte > div { padding: .7em var(--beira) 0; } .escolha-topo.com-recorte h2 { font-size: 2.6em; }
+}
+
+/* ── A oferta da vez: a comida cresce, e o botão fica embaixo do preço, nunca em cima dela ── */
+.faixa-oferta.com-recorte > img { width: 47%; padding: .3em 0; } .faixa-oferta > .faixa-texto { width: 54%; } .com-recorte .faixa-fim { display: grid; justify-items: start; gap: .5em; }
+.faixa-oferta.com-recorte::before { content: ''; position: absolute; right: -2%; top: 50%; translate: 0 -50%; width: 54%; aspect-ratio: 1; border-radius: 50%; background: color-mix(in srgb, var(--bloco) 84%, #fff); } body.contraste .faixa-oferta.com-recorte::before { content: none; }
+.faixa-oferta .preco, .faixa-preco :is(s, .desde) { color: inherit; } body:not(.contraste) .faixa-oferta :is(.selo, .quero) { background: var(--faixa); color: var(--sobre-faixa); } body.contraste .faixa-oferta :is(.selo, .quero) { background: var(--frente); color: var(--sobre-frente); }
+.faixa-oferta .de-por > span, .faixa-oferta .faixa-preco .valor-de { justify-content: flex-start; } .faixa-oferta .selo { white-space: nowrap; }
+/* Letra miúda em cima da cor não pode ser branca no laranja: usa o tom que se lê. */
+.faixa-oferta .faixa-preco :is(s, small, .desde) { color: var(--miudo); font-weight: 600; } .faixa-oferta s { text-decoration-color: currentColor; } body.contraste .faixa-oferta .faixa-preco :is(s, small, .desde) { color: #fff; }
+
+/* ── A sacola do lado: papel branco, para a cor ficar no que se toca ── */
+[data-fundo=cor] body:not(.contraste) .lado { --topo: var(--papel); --sobre-topo: var(--tinta); --fraco-topo: var(--meia); --brilho: var(--cor-texto); --sobre-brilho: #fff; }
+
+/* ── Tela deitada: o cartaz cabe entre o título e os botões ── */
+@media (orientation: landscape) { .grande.com-cena { height: 54vh; padding-bottom: 2.6vh; gap: 1vh; } .letrona .grande.com-cena { height: 46vh; } }
+@media (max-height: 520px) { .consumo .grande.com-cena, .letrona .consumo .grande.com-cena { height: 40vh; min-height: 0; padding: 6px 12px; grid-template: minmax(0, 1fr) / minmax(0, .8fr) minmax(0, 1fr); } .consumo .com-cena .cena { height: 100%; } }
+@media (max-width: 640px) { .faixa-oferta .selo { font-size: .74em; } .faixa-oferta.com-recorte > img { width: 46%; } .grande.com-cena { height: min(56vh, 128vmin); } }
+
+/* ── Contraste alto: só preto, branco e amarelo; a comida fica ── */
+body.contraste { --sol: #000; } body.contraste .disco.com-recorte { border: 0; } body.contraste .etiqueta.cartaz { background: #000; color: #fff; border: 3px solid #fff; } body.contraste .cartaz s { color: #fff !important; } body.contraste .escolha-topo.com-recorte { background: none !important; } body.contraste .escolha-topo.com-recorte::before { content: none !important; }
+.mini > .solta { padding: .35em .35em 0; } @media (max-width: 640px) { .mini > .solta { max-height: 4.8em; align-self: center; padding: .3em 0 .3em .3em; } }
+
+/* ── Tela baixa (cadeira de rodas): o cartaz se mede pela metade de baixo, que é a que sobra ── */
+@media (orientation: portrait) { body.alcance .grande.com-cena { aspect-ratio: auto; height: 32vh; } body.alcance.letrona .grande.com-cena { height: 29vh; } }
+
+/* ── Pouco espaço na tela inicial: a comida recortada cabe onde a foto comum não cabia ── */
+@container (max-height: 30vmin) { .disco.com-recorte { display: grid; } } @container (max-height: 17vmin) { .disco.com-recorte { display: none; } }
+
+/* ── "Hambúrguer" inteiro numa linha só, também no celular e com letra maior ── */
+@media (max-width: 640px) { .faixa-oferta > .faixa-texto { width: 60%; } .faixa-oferta.com-recorte > img { width: 41%; } .cartao-nome { font-size: .93em; } .faixa-oferta .desde { flex-basis: 100%; display: block; } }
+.letrona .faixa-oferta > .faixa-texto { width: 60%; } .letrona .faixa-oferta.com-recorte > img { width: 41%; }
+/* O nome e o preço crescem até onde a palavra mais comprida ainda cabe na coluna: "Hambúrguer" não se parte, e nada encosta na comida. */
+.faixa-oferta { container-type: inline-size; } .faixa-oferta > .faixa-texto > b { font-size: min(2.1em, 7.4cqi); } .faixa-oferta > .faixa-texto[data-longa] > b { font-size: min(2.1em, 5.9cqi); } .faixa-oferta .faixa-preco .preco { font-size: min(1.9em, 7.2cqi); } .letrona .faixa-oferta .faixa-preco .desde { flex-basis: 100%; display: block; }
+
+/* ── Senha: a letra gorda é larga; em tela baixa o título fica numa linha só e o passo a passo cabe inteiro ── */
+@media (orientation: portrait) and (max-height: 1250px) { .fim h1 { max-width: none; font-size: clamp(24px, 5.9vmin, 60px); } .letrona .fim .miolo { gap: 8px; } .letrona .fim .feito-selo { display: none; } }
+@media (max-height: 520px) and (orientation: landscape) { .fim h1 { max-width: none; font-size: 24px; } }
+
+/* ── Nome da seção inteiro numa linha: "Hambúrgueres" encolhe até caber na coluna, mas não abaixo do que se lê ── */
+.secao { container-type: inline-size; } .secao[data-letras="7"] > span { font-size: max(var(--menor), min(1em, 20.2cqi)); } .secao[data-letras="8"] > span { font-size: max(var(--menor), min(1em, 17.6cqi)); } .secao[data-letras="9"] > span { font-size: max(var(--menor), min(1em, 15.7cqi)); } .secao[data-letras="10"] > span { font-size: max(var(--menor), min(1em, 14.1cqi)); } .secao[data-letras="11"] > span { font-size: max(var(--menor), min(1em, 12.8cqi)); } .secao[data-letras="12"] > span { font-size: max(var(--menor), min(1em, 11.8cqi)); } .secao[data-letras="13"] > span { font-size: max(var(--menor), min(1em, 10.9cqi)); } .secao[data-letras="14"] > span { font-size: max(var(--menor), min(1em, 10.1cqi)); }
+.categorias { --menor: 11.5px; } .letrona .categorias { --menor: 13px; }
+
+/* Desenho em cima do papel, em loja quase preta: miolo claro, para o contorno aparecer. */
+:is(.opcoes, .cartao, .secao) .figura { --fa: var(--figura); --fd: color-mix(in srgb, var(--figura) 50%, #fff); }

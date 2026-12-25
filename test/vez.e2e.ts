@@ -6,10 +6,10 @@ import type { Page } from 'playwright-core';
 import { a, desligar, ligar, totem } from './navegador.ts';
 
 before(ligar); after(desligar);
-const FOTOS = ['x-bacon', 'limonada', 'brownie'].map((x) => new Uint8Array(readFileSync(new URL(`../scripts/fotos/${x}.jpg`, import.meta.url))));
-async function loja(comFoto: boolean[]) {
+const FOTOS = ['x-bacon', 'limonada', 'brownie'].map((x) => new Uint8Array(readFileSync(new URL(`../scripts/fotos/${x}.webp`, import.meta.url))));
+async function loja(comFoto: boolean[], recorte = '') {
   const dono = await a.loja(); const ids: number[] = [];
-  for (const [i, sim] of comFoto.entries()) { const { id } = await dono.ok('POST', '/api/painel/produtos', { nome: `Produto ${i + 1}`, preco: 1000 + i }); ids.push(id); if (sim) await dono.ok('PUT', `/api/painel/produtos/${id}/imagem`, FOTOS[i % 3]); }
+  for (const [i, sim] of comFoto.entries()) { const { id } = await dono.ok('POST', '/api/painel/produtos', { nome: `Produto ${i + 1}`, preco: 1000 + i }); ids.push(id); if (sim) await dono.ok('PUT', `/api/painel/produtos/${id}/imagem${recorte}`, FOTOS[i % 3]); }
   return { dono, ids };
 }
 /** Quadro a quadro, até a vez `n` começar e a troca assentar. */
@@ -28,6 +28,11 @@ test('a cápsula enche, a foto troca na hora certa e nunca some no meio', async 
   // Quanto a pilha de fotos cobre o fundo: 1 é tudo.
   const cobre = q.map((x) => 1 - x.luz.reduce((s, o) => s * (1 - o), 1)); assert.ok(Math.min(...cobre) > .98, `o fundo apareceu: ${Math.min(...cobre)}`);
   assert.ok(q.some((x) => x.luz.length === 2), 'uma entra por cima da outra'); assert.equal(q.at(-1)!.luz.length, 1, 'a antiga sai da página'); assert.equal(q[k - 1].nome, 'Produto 2'); assert.equal(q.at(-1)!.nome, 'Produto 3'); assert.deepEqual(erros, []); await ctx.close();
+});
+test('comida recortada: a nova entra enquanto a antiga sai, sem ficar uma em cima da outra, e o preço acompanha', async () => {
+  const { dono } = await loja([true, true, true], '?recorte=1'); const { p, ctx, erros } = await totem(dono, a.base); await p.locator('.disco.com-recorte > img.solta').waitFor();
+  const q = await filmar(p, 1); assert.ok(q.every((x) => x.luz.length >= 1), 'nunca fica sem comida'); assert.ok(q.some((x) => x.luz.length === 2)); assert.equal(q.at(-1)!.luz.length, 1, 'a antiga sai da página'); assert.equal(q.at(-1)!.luz[0], 1); assert.equal(q.at(-1)!.nome, 'Produto 2');
+  const [img, botao] = await Promise.all(['.disco > img', '.toque'].map((s) => p.locator(s).boundingBox())); assert.ok(img!.y + img!.height <= botao!.y + 1 || img!.x >= botao!.x + botao!.width, 'a comida não cobre o botão'); assert.deepEqual(erros, []); await ctx.close();
 });
 test('redesenhar no meio não recomeça a contagem', async () => {
   const { dono, ids } = await loja([true, true, true]); const { p, ctx, erros } = await totem(dono, a.base); await p.locator('.disco > img').waitFor(); await p.waitForTimeout(3000);

@@ -27,7 +27,7 @@ const url = (v: unknown, campo: string): string => {
 const lugar = (u: string) => { const x = new URL(u); return x.host + x.pathname; };
 
 /** Só endereço de imagem que o próprio servidor deu. */
-const endereco = (x: unknown): string | null => { if (x === null) return null; if (typeof x === 'string' && /^\/imagens\/[0-9a-f]{32}\.(png|jpg|webp)$/.test(x)) return x; throw invalido('Imagem: envie de novo.'); };
+const endereco = (x: unknown): string | null => { if (x === null) return null; if (typeof x === 'string' && /^\/imagens\/[0-9a-f]{32}(-r)?\.(png|jpg|webp)$/.test(x)) return x; throw invalido('Imagem: envie de novo.'); };
 export class Lojas {
   private readonly sincronizando = new Map<string, Promise<Sincronia>>();
   readonly db: Banco; readonly cfg: Config; readonly cofre: Cofre; private readonly eventos: Eventos;
@@ -36,7 +36,8 @@ export class Lojas {
   obter(id: string): Loja {
     const l = this.db.prepare('SELECT id, nome, email, config, conector, pix, sincronia FROM lojas WHERE id = ?').get(id) as Record<string, string | null> | undefined;
     if (!l) throw naoAchei('Loja');
-    return { id: l.id!, nome: l.nome!, email: l.email!, config: { ...CONFIG_PADRAO, ...JSON.parse(l.config!) }, conector: JSON.parse(l.conector!), pix: l.pix ? JSON.parse(l.pix) : null, sincronia: JSON.parse(l.sincronia!) };
+    // Loja de antes da escolha de fundo sempre foi preta: não muda de cor sozinha numa atualização.
+    return { id: l.id!, nome: l.nome!, email: l.email!, config: { ...CONFIG_PADRAO, fundo: 'escuro', ...JSON.parse(l.config!) }, conector: JSON.parse(l.conector!), pix: l.pix ? JSON.parse(l.pix) : null, sincronia: JSON.parse(l.sincronia!) };
   }
   /** No Modufy, quem calcula o preço é ele: promoção daqui daria um total diferente do de lá. */
   aceitaPromocao(l: Loja): boolean { return l.conector.tipo !== 'modufy'; }
@@ -68,6 +69,7 @@ export class Lojas {
       fundo: 'fundo' in b ? umDe(b.fundo, 'Fundo', ['escuro', 'cor', 'claro'] as const) : c.fundo,
       logo: 'logo' in b ? endereco(b.logo) : c.logo, capa: 'capa' in b ? endereco(b.capa) : c.capa,
       cantos: 'cantos' in b ? umDe(b.cantos, 'Cantos', ['retos', 'suaves', 'redondos'] as const) : c.cantos,
+      letra: 'letra' in b ? umDe(b.letra, 'Letra', ['cheia', 'moderna'] as const) : c.letra,
       nomeCurto: 'nomeCurto' in b ? opcional(b.nomeCurto, 'Nome curto', 22) ?? '' : c.nomeCurto,
       chamada: 'chamada' in b ? texto(b.chamada, 'Frase da tela inicial', 60) : c.chamada,
       rodape: 'rodape' in b ? opcional(b.rodape, 'Rodapé do cupom', 120) ?? '' : c.rodape,

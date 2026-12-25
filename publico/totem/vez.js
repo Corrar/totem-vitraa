@@ -5,7 +5,9 @@ const calmo = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let relogio = null, marco = { id: null, desde: 0 };
 
 /** Chega perto e pousa devagar. Depois descansa: mexer o tempo todo pesa no totem sem placa de vídeo. */
-const pousar = (x, passou = 0) => { if (x?.tagName === 'IMG') x.animate([{ transform: 'scale(1.1)' }, { transform: 'none' }], { duration: POUSO, easing: 'cubic-bezier(.16, .8, .24, 1)', fill: 'both' }).currentTime = passou; };
+const pousar = (x, passou = 0) => { if (x?.tagName === 'IMG' && !x.classList.contains('solta')) x.animate([{ transform: 'scale(1.1)' }, { transform: 'none' }], { duration: POUSO, easing: 'cubic-bezier(.16, .8, .24, 1)', fill: 'both' }).currentTime = passou; };
+/** Que lugar ela ocupa: foto enche o fundo, comida recortada fica inteira no meio, desenho vai no círculo. */
+const jeito = (x) => (x.tagName !== 'IMG' ? '' : x.classList.contains('solta') ? 'com-recorte' : 'com-foto');
 /** Carrega antes da hora. Devolve o desenho no lugar quando a foto não abre. */
 const preparar = async (p, camada) => { const x = camada(p, true); if (x.tagName !== 'IMG') return x; try { await x.decode(); return x; } catch { return camada(p, false); } };
 const some = (x, ms, para = {}) => x?.animate([{}, { opacity: 0, ...para }], { duration: ms, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' }).finished.catch(() => {});
@@ -33,10 +35,17 @@ export function girar(h, { vez, itens, camada, dizer, virou, refazer, mesma }) {
   }
   async function mudar(nova, p) {
     h.classList.add('fica');
-    const disco = h.querySelector('.disco'), foto = nova.tagName === 'IMG', velhas = [...disco.children], texto = h.querySelector('.dizeres');
+    const disco = h.querySelector('.disco'), como = jeito(nova), foto = como === 'com-foto', velhas = [...disco.children], texto = h.querySelector('.dizeres');
     // Com vidro e dois produtos de mesmo nome e preço, o texto que saiu é o mesmo que volta: tem de voltar a aparecer.
     const trocarTexto = () => { const saida = texto?.getAnimations().filter((x) => !(x instanceof CSSAnimation)) ?? []; dizer(p); for (const x of saida) x.cancel(); };
-    if (foto === disco.classList.contains('com-foto')) {
+    if (como === 'com-recorte' && disco.classList.contains(como)) {
+      // Contornos diferentes não podem se misturar no meio do caminho: a comida que estava sai por um lado enquanto a nova chega pelo outro.
+      // Deitada, a frase da loja mora desse lado: ali ela só recua, sem passar por cima do texto.
+      const deitada = innerWidth > innerHeight, some1 = deitada ? 'translateX(-12%) scale(.86) rotate(-5deg)' : 'translateX(-115%) rotate(-10deg)';
+      for (const x of velhas) x.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: .45 }, { transform: some1, opacity: 0 }], { duration: 520, easing: 'cubic-bezier(.5, 0, .85, .4)', fill: 'forwards' }).finished.then(() => x.remove(), () => {});
+      disco.append(nova); nova.animate([{ transform: 'translateX(115%) rotate(12deg)' }, { transform: 'none' }], { duration: 1000, delay: 180, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'backwards' });
+      await some(texto?.closest('.etiqueta'), 220, { transform: 'scale(.6)' }); if (h.isConnected) dizer(p);
+    } else if (disco.classList.contains(como || 'nada') || (!como && !/com-/.test(disco.className))) {
       if (foto || velhas[0]?.outerHTML !== nova.outerHTML) { // o mesmo desenho não precisa piscar
         disco.append(nova); pousar(nova); nova.animate([{ opacity: 0 }, { opacity: 1 }], { duration: TROCA * .8, easing: 'cubic-bezier(.4, 0, .2, 1)' });
         // A antiga só sai depois que a nova cobriu: o fundo não aparece, e foto sem fundo também não deixa sombra.
@@ -46,7 +55,7 @@ export function girar(h, { vez, itens, camada, dizer, virou, refazer, mesma }) {
     } else {
       // Foto e desenho ocupam lugares diferentes: um sai, o outro entra, e os pontos deslizam até o lugar novo.
       const pontos = h.querySelector('.pontos'), y = pontos.getBoundingClientRect().top; await Promise.all([some(disco, 300), some(texto, 260)]); if (!h.isConnected) return;
-      disco.getAnimations().forEach((a) => a.cancel()); disco.replaceChildren(nova); disco.classList.toggle('com-foto', foto); trocarTexto(); pousar(nova);
+      disco.getAnimations().forEach((a) => a.cancel()); disco.replaceChildren(nova); disco.classList.remove('com-foto', 'com-recorte'); if (como) disco.classList.add(como); trocarTexto(); pousar(nova);
       disco.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: 'cubic-bezier(.4, 0, .2, 1)' });
       const dy = y - pontos.getBoundingClientRect().top; if (dy) pontos.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 700, easing: 'cubic-bezier(.16, 1, .3, 1)' });
     }

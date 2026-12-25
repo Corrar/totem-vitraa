@@ -126,7 +126,7 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
     const b = await c.bytes(3 * 1024 * 1024); const ini = b.subarray(0, 12).toString('latin1');
     const ext = ini.startsWith('\xff\xd8\xff') ? 'jpg' : ini.startsWith('\x89PNG\r\n\x1a\n') ? 'png' : ini.startsWith('RIFF') && ini.endsWith('WEBP') ? 'webp' : null;
     if (!ext) throw invalido('Envie uma foto JPG, PNG ou WebP de até 3 MB.');
-    const nome = `${createHash('sha256').update(b).digest('hex').slice(0, 32)}.${ext}`; const destino = join(cfg.pastaDados, 'imagens', nome);
+    /* `-r`: foto recortada, sem fundo. Vai no nome para o totem saber antes de abrir a foto, mesmo sem internet. */ const nome = `${createHash('sha256').update(b).digest('hex').slice(0, 32)}${c.busca.get('recorte') === '1' && ext !== 'jpg' ? '-r' : ''}.${ext}`; const destino = join(cfg.pastaDados, 'imagens', nome);
     if (!existsSync(destino)) await writeFile(destino, b, { mode: 0o600 });
     return `/imagens/${nome}`;
   };
@@ -280,7 +280,7 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
   });
 
   // ── TV de senhas ──
-  rotas.em('GET', '/api/senhas/estado', (c) => { const a = aparelhoDe(c, 'senhas'); c.gravarCookie('tela', c.cookie('tela')!, APARELHO_S); const l = lojas.obter(a.loja_id); return { versao, loja: { nome: l.nome, cor: l.config.cor, logo: l.config.logo, fundo: l.config.fundo, cantos: l.config.cantos }, espera: inteligencia.espera(db, l.id), ...pedidos.paraSenhas(l.id) }; });
+  rotas.em('GET', '/api/senhas/estado', (c) => { const a = aparelhoDe(c, 'senhas'); c.gravarCookie('tela', c.cookie('tela')!, APARELHO_S); const l = lojas.obter(a.loja_id); return { versao, loja: { nome: l.nome, cor: l.config.cor, logo: l.config.logo, fundo: l.config.fundo, cantos: l.config.cantos, letra: l.config.letra }, espera: inteligencia.espera(db, l.id), ...pedidos.paraSenhas(l.id) }; });
   rotas.em('GET', '/api/senhas/eventos', (c) => { const a = aparelhoDe(c, 'senhas'); eventos.ouvir([`senhas:${a.loja_id}`, `aparelho:${a.id}`], c.res); });
   totem('POST', '/pedidos/:id/desistir', (c, a) => pedidos.desistir(a, c.params.id));
 
@@ -312,7 +312,7 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
     function servirArquivo(caminho: string): boolean {
       if (caminho === '/') { res.writeHead(302, { location: '/totem/' }).end(); return true; }
       if (['/totem', '/painel', '/senhas'].includes(caminho)) { res.writeHead(302, { location: `${caminho}/` }).end(); return true; }
-      const img = /^\/imagens\/([0-9a-f]{32}\.(?:jpg|png|webp))$/.exec(caminho);
+      const img = /^\/imagens\/([0-9a-f]{32}(?:-r)?\.(?:jpg|png|webp))$/.exec(caminho);
       if (img) {
         const f = join(cfg.pastaDados, 'imagens', img[1]);
         if (!existsSync(f)) return false;

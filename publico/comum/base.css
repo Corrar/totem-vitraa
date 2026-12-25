@@ -1,17 +1,21 @@
 @font-face { font-family: Letreiro; src: url(/fontes/bricolage.woff2) format('woff2'); font-weight: 200 800; font-display: block; }
+@font-face { font-family: Gorda; src: url(/fontes/paytone.woff2) format('woff2'); font-weight: 100 900; font-display: block; }
 @font-face { font-family: Texto; src: url(/fontes/geist.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
 /* As cores que vêm da loja (--cor e as derivadas) são calculadas em comum/util.js, com o contraste conferido. */
-:root { --cor: #ff6a00; --forte: #f56600; --cor-noite: #ff6a00; --sobre-noite: #0a0a0a; --sobre-cor: #0a0a0a; --cor-texto: #b24a00; --brilho: #ff6a00; --suave: #ffeadb;
-  --bloco: #f56600; --sobre-bloco: #fff; --contorno: #f56600; --miudo: #0a0a0a; --topo: #0a0a0a; --sobre-topo: #fff; --fraco-topo: #bfbfbf; --destaque: #ff6a00; --sobre-brilho: #0a0a0a; --halo: #ff6a00; --halo-f: 34%; --canto: 1; --placa: transparent;
+:root { --cor: #ff6a00; --forte: #f56600; --cor-noite: #0a0a0a; --sobre-noite: #fff; --sobre-cor: #0a0a0a; --cor-texto: #b24a00; --brilho: #0a0a0a; --suave: #ffeadb;
+  --bloco: #f56600; --sobre-bloco: #fff; --contorno: #f56600; --miudo: #0a0a0a; --topo: #f56600; --sobre-topo: #0a0a0a; --fraco-topo: #3a1c06; --grito: #fff; --destaque: #0a0a0a; --sobre-brilho: #fff; --halo: #fff; --halo-f: 0%; --canto: 1; --placa: transparent; /* No que é preto em qualquer loja: o menu do painel. */ --aceso: #ff6a00; --faixa: #0a0a0a; --sobre-faixa: #fff; --figura: var(--cor);
+  /* A letra dos títulos é da loja: a gorda, de lanchonete, ou a moderna, com a palavra final inclinada. */ --letreiro: Gorda, Letreiro, 'Segoe UI', sans-serif; --inclina: normal; --aperto: -.015em;
   --papel: #fff; --papel-2: #f5f5f5; --folha: #fff; --tinta: #0a0a0a; --tinta-2: #171717; --meia: #5f5f5f; --linha: #e5e5e5; --oferta: #fff1e4; --erro: #dc2626; --erro-suave: #fee2e2;
   --raio: calc(14px * var(--canto)); --raio-g: calc(22px * var(--canto)); --raio-x: calc(32px * var(--canto)); --pilula: calc(99px * var(--canto)); --sombra: 0 1px 2px rgba(10, 10, 10, .04), 0 2px 8px rgba(10, 10, 10, .03); }
+[data-letra=cheia] { --letreiro: Gorda, Letreiro, 'Segoe UI', sans-serif; --inclina: normal; --aperto: -.015em; }
+[data-letra=moderna] { --letreiro: Letreiro, 'Segoe UI', sans-serif; --inclina: italic; --aperto: -.03em; }
 *, *::before, *::after { box-sizing: border-box; }
 body, h1, h2, h3, h4, p, ul, ol, figure, fieldset { margin: 0; padding: 0; border: 0; }
 ul, ol { list-style: none; }
 body { font-family: Texto, 'Segoe UI', sans-serif; color: var(--tinta); background: var(--papel); line-height: 1.45; -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; }
-h1, h2, h3, .preco, .senha { font-family: Letreiro, 'Segoe UI', sans-serif; font-weight: 800; line-height: 1; letter-spacing: -.03em; text-wrap: balance; }
+h1, h2, h3, .preco, .senha { font-family: var(--letreiro); font-weight: 800; line-height: 1; letter-spacing: var(--aperto); text-wrap: balance; }
 /* A palavra que importa vem inclinada, na cor da loja. */
-h1 em, h2 em, .chamada em { color: var(--forte); font-style: italic; }
+h1 em, h2 em, .chamada em { color: var(--forte); font-style: var(--inclina); }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 a { color: inherit; font-weight: 600; }
@@ -21,8 +25,8 @@ a { color: inherit; font-weight: 600; }
 .preco i { font-style: normal; font-size: .62em; margin-right: .22em; letter-spacing: 0; } .preco b { font-weight: inherit; } .preco sup { font-size: 1em; vertical-align: baseline; line-height: 1; }
 /* O fundo que a loja escolheu (preto, a cor dela ou branco), com uma luz nos cantos. --topo e companhia vêm de comum/util.js. */
 .noite { --cor: var(--cor-noite); --sobre-cor: var(--sobre-noite); color: var(--sobre-topo); background: radial-gradient(60vmax 50vmax at 88% 12%, color-mix(in srgb, var(--halo) var(--halo-f), transparent), transparent 70%), radial-gradient(45vmax 40vmax at 4% 100%, color-mix(in srgb, var(--halo) calc(var(--halo-f) * .65), transparent), transparent 70%), var(--topo); }
-:root[data-fundo=cor] { --halo-f: 18%; } :root[data-fundo=claro] { --halo-f: 14%; }
-.noite h1 em, .noite h2 em, .noite .chamada em { color: var(--destaque); }
+:root[data-fundo=escuro] { --halo-f: 34%; } :root[data-fundo=claro] { --halo-f: 14%; }
+.noite :is(h1, span.chamada) { color: var(--grito); } .noite h1 em, .noite h2 em, .noite .chamada em { color: var(--destaque); }
 /* O logo: se ele sumiria no fundo, uma placa atrás dele (comum/util.js mede). */
 [data-logo=placa] .logo { background: var(--placa); border-radius: calc(.5em * var(--canto)); padding: .35em .5em; }
 .pilula { display: inline-flex; align-items: center; gap: .65em; width: fit-content; padding: .6em 1.1em; border-radius: var(--pilula); background: var(--suave); color: var(--cor-texto); font-size: .72em; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; } .pilula::before { content: ''; width: .5em; height: .5em; border-radius: 50%; background: currentColor; }

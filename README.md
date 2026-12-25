@@ -5,11 +5,11 @@ Totem de autoatendimento para qualquer aparelho com tela de toque, ligado a qual
 Tablet Android, iPad, computador com Windows ou totem profissional: se abre um navegador, serve. O cliente
 escolhe na tela, paga com Pix ali mesmo ou leva a senha até o caixa. Cartão ainda não.
 
-![Início, cardápio, pedido e senha no totem](docs/imagens/totem.png)
+![Início, comer aqui ou levar, cardápio e senha no totem](docs/imagens/totem.png)
 
 Laranja, branco e preto é só a roupa de fábrica: **a identidade visual é da loja**. Em *Identidade visual*, no
-painel, ela põe o logo, a cor, o fundo (preto, na cor ou branco), o formato dos cantos, a foto da tela inicial e as
-frases, com o totem de verdade ao lado mudando na hora. O totem lê as cores do próprio logo, corta a sobra em volta
+painel, ela põe o logo, a cor, o fundo (na cor, preto ou branco), a letra dos títulos (gorda ou moderna), o formato dos
+cantos, a foto da tela inicial e as frases, com o totem de verdade ao lado mudando na hora. O totem lê as cores do próprio logo, corta a sobra em volta
 dele, põe uma placa atrás quando ele sumiria no fundo e ajusta os tons para tudo continuar legível.
 
 ![O mesmo totem com a identidade de quatro lojas inventadas](docs/imagens/marcas.png)
@@ -113,6 +113,14 @@ Se o formato do PDV for outro, escreva o modelo na tela: `"{{pedido.senha}}"` vi
 
 **3. PDV fechado, sem API.** O cupom do totem sai com o código de barras de cada produto. O caixa lê como se
 passasse a mercadoria. Sem impressora no totem, o painel mostra os mesmos códigos na tela ("Códigos na tela").
+
+## Cara de rede de fast-food
+
+- **A comida sai recortada e grande** em cima da cor da loja: na tela inicial, na oferta, nos cartões e na folha do
+  produto. Quando a foto tem fundo liso, o painel tira o fundo sozinho, no próprio navegador, sem mandar a foto para outro
+  serviço; se o contorno não ficar bom, é só desligar. Foto com cenário também serve, e entra inteira.
+- **"Comer aqui" e "Para levar" são dois cartazes** montados com os produtos da loja: na bandeja e na sacola de papel, com a
+  inicial dela.
 
 ## Fácil para qualquer pessoa
 

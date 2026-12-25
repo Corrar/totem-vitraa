@@ -138,12 +138,13 @@ export function voar({ foto, alvo, bolsa, quantos, nova }) {
   const e = destino(); if (!foto || !foto.r.w || document.querySelectorAll('.voando').length > 4) return chegou();
   const a = foto.r, b = viva ? { x: viva.offsetLeft + viva.offsetWidth / 2, y: viva.offsetTop + viva.offsetHeight / 2, w: 0, h: 0 } : lugarFinal(e);
   if (linha && !mini) Object.assign(b, { x: b.x + b.h / 2, w: 0 }); // linha sem miniatura: cai no começo do nome
-  const menor = Math.min(a.w, a.h), s = Math.max(b.w, b.h, 28) / menor, dx = b.x + b.w / 2 - a.x - a.w / 2, dy = b.y + b.h / 2 - a.y - a.h / 2, sobe = Math.min(90, menor * .22);
+  // Foto comum vira uma rodela no caminho. Comida recortada já tem o contorno dela, e voa inteira.
+  const livre = foto.e.matches('.solta'), menor = livre ? Math.max(a.w, a.h) : Math.min(a.w, a.h), s = Math.max(b.w, b.h, 28) / menor, dx = b.x + b.w / 2 - a.x - a.w / 2, dy = b.y + b.h / 2 - a.y - a.h / 2, sobe = Math.min(90, menor * .22);
   const jeito = { duration: Math.round(Math.min(860, 580 + Math.hypot(dx, dy) * .16)), fill: 'forwards' };
   // Três camadas: uma anda de lado, outra cai, outra encolhe. Ritmos diferentes é que fazem a curva.
   const f = camada('voando'), cai = document.createElement('div'), some = document.createElement('div'); Object.assign(f.style, { left: `${a.x}px`, top: `${a.y}px`, width: `${a.w}px`, height: `${a.h}px` }); f.append(cai); cai.append(some);
   const peca = foto.e.isConnected ? foto.e.cloneNode(true) : foto.e; if (peca.matches('img')) { peca.decoding = 'sync'; peca.loading = 'eager'; } if (foto.solta) peca.style.background = 'none'; some.append(peca);
-  const redondo = mini ? (parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0) / s : menor / 2, corte = `inset(${(a.h - menor) / 2}px ${(a.w - menor) / 2}px round ${redondo}px)`;
+  const redondo = mini ? (parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0) / s : menor / 2, corte = livre ? 'inset(0px round 0px)' : `inset(${(a.h - menor) / 2}px ${(a.w - menor) / 2}px round ${redondo}px)`;
   if (nova && mini) e.animate([{ opacity: 0 }, { opacity: 0 }], { duration: jeito.duration * .92 });
   f.animate([{ transform: 'none' }, { transform: `translateX(${dx}px)` }], { ...jeito, easing: 'cubic-bezier(.35, 0, .5, 1)' });
   cai.animate([{ transform: 'none', easing: 'cubic-bezier(.2, .7, .4, 1)' }, { transform: `translateY(${-sobe}px)`, offset: .3, easing: 'cubic-bezier(.5, 0, .75, .7)' }, { transform: `translateY(${dy}px)` }], jeito);

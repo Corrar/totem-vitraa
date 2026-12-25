@@ -21,12 +21,13 @@ describe('identidade da loja', { concurrency: 4 }, () => {
 test('editor: o logo dá as cores, a prévia muda antes de salvar, e o totem só depois', async () => {
   const d = await cantina(), t = await totem(d), c = await painel(d), { p } = c, previa = p.frameLocator('iframe'); await previa.locator('.tocar').waitFor(); await p.waitForTimeout(300);
   assert.equal(await p.locator('.id-salva >> text=Salvar').isDisabled(), true); const cor = (f: Page) => f.evaluate(() => document.documentElement.style.getPropertyValue('--cor'));
+  await p.locator('.id-opcao:has-text("A cor e o logo se destacam")').click();
   await p.setInputFiles('[data-imagem=logo] input', { name: 'l.png', mimeType: 'image/png', buffer: await desenho(p, "x.fillStyle = '#0b2a5b'; x.fillRect(150, 100, 100, 40); x.fillRect(150, 100, 40, 100)") }); await p.locator('[data-imagem=logo] [data-diz]:has-text("placa branca")').waitFor();
   assert.deepEqual(await p.locator('[data-imagem=logo] img').evaluate((e: HTMLImageElement) => [e.naturalWidth, e.naturalHeight]), [100, 100], 'a sobra em volta foi cortada'); await p.click('[data-do-logo] [data-cor="#0b2a5b"]'); assert.equal(await p.inputValue('[name=hex]'), '#0b2a5b');
-  await p.locator('.id-opcao:has-text("Cor da loja")').click(); await p.locator('.id-opcao:has-text("Redondos")').click(); await p.locator('[data-imagem=logo] [data-diz]:has-text("placa branca")').waitFor(); await p.fill('[name=chamada]', 'Peça já, sem fila');
-  await previa.locator('.chamada:has-text("Peça já")').waitFor(); await previa.locator('html[data-fundo=cor]').waitFor(); assert.equal(await p.evaluate(() => document.activeElement?.getAttribute('name')), 'chamada', 'a prévia não rouba o cursor de quem digita');
+  await p.locator('.id-opcao:has-text("A marca toma a tela")').click(); await p.locator('.id-opcao:has-text("Moderna")').click(); await p.locator('.id-opcao:has-text("Redondos")').click(); await p.locator('[data-imagem=logo] [data-diz]:has-text("placa branca")').waitFor(); await p.fill('[name=chamada]', 'Peça já, sem fila');
+  await previa.locator('.chamada:has-text("Peça já")').waitFor(); await previa.locator('html[data-fundo=cor][data-letra=moderna]').waitFor(); assert.equal(await p.evaluate(() => document.activeElement?.getAttribute('name')), 'chamada', 'a prévia não rouba o cursor de quem digita');
   assert.equal(await cor(t.p), '#ff6a00'); assert.equal(await t.p.locator('.chamada:has-text("Peça já")').count(), 0);
-  await p.click('.id-salva >> text=Salvar'); await p.locator('[data-estado]:has-text("Salvo.")').waitFor(); await t.p.locator('html[data-fundo=cor]').waitFor(); await t.p.locator('.chamada:has-text("Peça já")').waitFor(); assert.equal(await cor(t.p), '#0b2a5b'); await t.p.locator('img.logo:visible').first().waitFor();
+  await p.click('.id-salva >> text=Salvar'); await p.locator('[data-estado]:has-text("Salvo.")').waitFor(); await t.p.locator('html[data-fundo=cor][data-letra=moderna]').waitFor(); await t.p.locator('.chamada:has-text("Peça já")').waitFor(); assert.equal(await cor(t.p), '#0b2a5b'); await t.p.locator('img.logo:visible').first().waitFor();
   assert.deepEqual(await violacoes(p, 'editor'), []); assert.deepEqual([...c.erros, ...t.erros], []); await c.ctx.close(); await t.ctx.close();
 });
 test('editor: desfazer volta tudo; cor digitada errada não pega; arquivo que não é imagem avisa e não muda nada', async () => {
@@ -42,7 +43,7 @@ test('a prévia faz um pedido inteiro sem tocar no totem de verdade: nem pedido,
 });
 test('loja amarela, azul-marinho ou branca, em cada fundo: as telas passam nas regras WCAG AA', async () => {
   const falhas: string[] = [];
-  await Promise.all([['#ffd400', 'cor'], ['#0b2a5b', 'cor'], ['#ffd400', 'claro'], ['#ffffff', 'escuro']].map(async ([cor, fundo]) => {
+  await Promise.all([['#ffeb3b', 'cor'], ['#0b2a5b', 'cor'], ['#ffd400', 'claro'], ['#ffffff', 'escuro']].map(async ([cor, fundo]) => {
     const d = await cantina(); await d.ok('PATCH', '/api/painel/loja', { cor, fundo, cantos: 'redondos' }); const t = await totem(d, a.base, { viewport: { width: 1080, height: 1920 } }), { p } = t, ver = async (onde: string) => falhas.push(...(await violacoes(p, `${cor} ${fundo} ${onde}`)));
     await p.waitForTimeout(600); await ver('início'); await p.click('.tocar'); await ver('consumo'); await p.click('[data-v=levar]'); await p.click('.cartao:has-text("Suco")'); await p.waitForTimeout(900); await ver('cardápio'); await p.click('.cartao:has-text("Xis")'); await ver('produto'); await p.click('[data-acao=fechar-folha]'); await p.click('.ver'); await ver('sacola'); await p.click('dialog [data-acao=fechar-pedido]'); await ver('nome'); await p.click('[data-acao=nome-ok]'); await p.locator('.fim .senha').waitFor(); await ver('fim'); assert.deepEqual(t.erros, []); await t.ctx.close();
   })); assert.deepEqual(falhas, []);

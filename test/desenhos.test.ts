@@ -25,7 +25,7 @@ test('todo desenho pedido nas telas existe, e o totem sem internet também o tem
   const ler = (x: string) => readFileSync(new URL(`../publico/totem/${x}`, import.meta.url), 'utf8'), app = ler('app.js'), existe = (x: unknown, qual: string) => assert.match(String(x), /<svg.*<(path|rect)/, qual);
   const pedidos = [...app.matchAll(/icone\((?:[^()']*\? )?'(\w+)'(?: : '(\w+)')?\)/g)].flatMap(([, a, b]) => [a!, b!]).filter(Boolean); assert.ok(pedidos.length > 25);
   for (const n of [...pedidos, 'contraste', 'alcance', 'letra', 'ouvir', 'acesso', 'apaga']) existe(icone(n), `ícone ${n}`);
-  const blocos = [...app.matchAll(/grande\('\w+', '\w+', '(\w+)'/g)].map((x) => x[1]!); assert.equal(blocos.length, 4); for (const n of blocos) existe(traco(n), `traço ${n}`);
+  const blocos = [...app.matchAll(/(?:grande\('\w+'|escolheOnde\('\w+'), (?:'\w+', )?'(\w+)', (?:t\(|'Pix')/g)].map((x) => x[1]!); assert.equal(blocos.length, 4); for (const n of blocos) existe(traco(n), `traço ${n}`);
   for (const n of [...Object.keys(COMIDA), ...Object.keys(VAREJO), 'loja', 'sacola', 'pix', 'estrela', 'burger', 'caixa']) existe(figura(n), `figura ${n}`);
   for (const n of ['Mal passado', 'Ao ponto', 'Bem passado', 'Bacon', 'Ovo', 'Queijo']) existe(figura(figuraDaOpcao(n)), `opção ${n}`);
   const guardados = ler('sw.js'); for (const m of ['app.js', 'desenhos.js']) for (const [, dep] of ler(m).matchAll(/from '(?:\/totem|\.)\/([\w.]+)'/g)) assert.ok(guardados.includes(`'/totem/${dep}'`), `${dep} fica guardado para usar sem internet`);

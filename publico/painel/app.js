@@ -1,5 +1,5 @@
-import { $, api, aplicarMarca, html, pintar, reais } from '/comum/util.js';
-import { identidade } from '/comum/identidade.js';
+import { $, api, aplicarMarca, html, pintar, reais, tirarFundo } from '/comum/util.js';
+import { comoTexto, identidade } from '/comum/identidade.js';
 import { aDescontar, codigos, imprimir } from '/comum/cupom.js';
 import { vestirListas } from '/comum/vidro.js';
 import { numeros } from '/painel/numeros.js';
@@ -132,7 +132,7 @@ function editarProduto(p) {
   const deFora = Boolean(p?.externo); const cat = dados.catalogo; let grupos = structuredClone(p?.adicionais ?? []);
   abrir(html`<form><h2>${p ? p.nome : 'Novo produto'}</h2>${deFora ? '' : html`${campo('Nome', 'nome', p?.nome, { obrigatorio: true })}<div class="lado-a-lado">${campo('Preço', 'preco', p ? emReais(p.preco) : '', { obrigatorio: true, dica: '12,90' })}${lista('Categoria', 'categoriaId', p?.categoria_id, [['', 'Sem categoria'], ...cat.categorias.map((x) => [x.id, x.nome])])}${campo('Código de barras', 'codigo', p?.codigo, { ajuda: 'O mesmo do seu PDV.' })}</div>${campo('Descrição', 'descricao', p?.descricao)}<div data-grupos></div><p><button type="button" class="b m" data-mais-grupo>Colocar adicionais ou escolhas</button></p>`}
     <div class="lado-a-lado">${campo('Quantos restam', 'estoque', p?.estoque ?? '', { tipo: 'number', min: '0', ajuda: 'Vazio: não conta. Com número, cada venda desconta e o produto sai sozinho quando acaba.' })}</div>${marca('Dar destaque: aparece primeiro e nas sugestões', 'destaque', p?.destaque)}<fieldset class="fila">${cat.etiquetas.map((e) => marca(e[0].toUpperCase() + e.slice(1), `e_${e}`, p?.etiquetas.includes(e)))}</fieldset>
-    <label>Foto<small>JPG, PNG ou WebP. É reduzida antes de enviar.</small><input type="file" name="foto" accept="image/jpeg,image/png,image/webp"></label><p class="fila"><button class="b p">Salvar</button><button type="button" class="b" data-fechar>Voltar</button>${p && !deFora ? html`<button type="button" class="b perigo" data-apagar>Apagar</button>` : ''}</p></form>`);
+    <div class="foto-nova"><label>Foto<small>JPG, PNG ou WebP. Em fundo liso, de preferência branco, a comida sai recortada e fica bem maior no totem.</small><input type="file" name="foto" accept="image/jpeg,image/png,image/webp"></label><div data-foto hidden><span class="foto-ve"><img alt="Como a foto vai ficar"></span><span><span data-foto-diz role="status"></span><label class="marca" data-foto-corta><input type="checkbox" name="recortar" checked>Tirar o fundo</label><label class="marca" data-foto-furos><input type="checkbox" name="furos">Tirar também o fundo que aparece dentro dos furos</label></span></div></div><p class="fila"><button class="b p">Salvar</button><button type="button" class="b" data-fechar>Voltar</button>${p && !deFora ? html`<button type="button" class="b perigo" data-apagar>Apagar</button>` : ''}</p></form>`);
   const f = $('form', janela);
   const ler = () => { grupos = [...f.querySelectorAll('.grupo')].map((g) => ({ id: g.dataset.id || undefined, nome: $('[data-n]', g).value, min: Number($('[data-min]', g).value), max: Number($('[data-max]', g).value), opcoes: [...g.querySelectorAll('.opcao')].map((o) => ({ id: o.dataset.id || undefined, nome: $('[data-on]', o).value, texto: $('[data-op]', o).value, codigo: $('[data-oc]', o).value.trim() || null })) })); };
   const desenhar = () => { const d = $('[data-grupos]', f); if (d) pintar(d, grupos.map((g, i) => html`<div class="grupo" data-id="${g.id ?? ''}"><div class="cab"><label>Título<input data-n value="${g.nome}" placeholder="Extras" required></label><label>Mínimo<input data-min type="number" min="0" max="20" value="${g.min}"></label><label>Máximo<input data-max type="number" min="1" max="20" value="${g.max}"></label><button type="button" class="b m perigo" data-tira="${i}">Tirar</button></div>${g.opcoes.map((o, j) => html`<div class="opcao" data-id="${o.id ?? ''}"><input data-on value="${o.nome}" placeholder="Bacon" aria-label="Opção" required><input data-op value="${o.texto ?? emReais(o.preco ?? 0)}" aria-label="Preço a mais"><input data-oc value="${o.codigo ?? ''}" placeholder="Código" aria-label="Código de barras"><button type="button" class="b m" data-tira="${i}" data-op-i="${j}" aria-label="Tirar opção">×</button></div>`)}<p><button type="button" class="b m" data-mais="${i}">Mais uma opção</button></p></div>`)); };
@@ -141,7 +141,16 @@ function editarProduto(p) {
     const b = e.target.closest('button'); if (!b) return;
     if ('maisGrupo' in b.dataset) { ler(); grupos.push({ nome: '', min: 0, max: 1, opcoes: [{ nome: '', preco: 0 }] }); desenhar(); } else if (b.dataset.mais) { ler(); grupos[b.dataset.mais].opcoes.push({ nome: '', preco: 0 }); desenhar(); } else if (b.dataset.tira) { ler(); if (b.dataset.opI !== undefined) grupos[b.dataset.tira].opcoes.splice(b.dataset.opI, 1); else grupos.splice(b.dataset.tira, 1); desenhar(); } else if ('apagar' in b.dataset && await confirmar(`Apagar ${p.nome}?`, 'Ele sai do totem na hora. Os pedidos antigos continuam guardados.', 'Apagar')) { try { await api('DELETE', `${P}produtos/${p.id}`); } catch (erro) { avisar(erro.message); } rota(); }
   });
-  let salvo = p?.id;
+  let salvo = p?.id, pronta = null, vezFoto = 0; const nova = $('[data-foto]', f);
+  /** Mostra a foto como ela vai sair no totem, antes de salvar. Foto grande demora: só vale a última que a pessoa escolheu. */
+  const escolhida = (x) => (x.solta && f.elements.recortar.checked ? (f.elements.furos.checked && x.vazada) || x.solta : x.cheia);
+  const verFoto = async () => {
+    const minha = ++vezFoto, arquivo = f.elements.foto.files[0]; pronta = null; if (!arquivo) { nova.hidden = true; return; }
+    const tenta = reduzir(arquivo, 900); tenta.catch(() => undefined); pronta = tenta;
+    try { const x = await tenta; if (minha !== vezFoto) return; const usa = escolhida(x), solta = usa !== x.cheia; $('img', nova).src = await comoTexto(usa); nova.hidden = false; nova.dataset.solta = solta; $('[data-foto-corta]', nova).hidden = !x.solta; $('[data-foto-furos]', nova).hidden = !(solta && x.vazada); $('[data-foto-diz]', nova).textContent = !x.solta ? 'Não deu para separar a comida do fundo com segurança, então a foto vai inteira.' : solta ? 'O fundo saiu sozinho. Se o contorno não ficou bom, desligue.' : 'A foto vai inteira, com o fundo.'; } catch (e) { if (minha === vezFoto) { nova.hidden = true; avisar(e.message); } }
+  };
+  // Foto nova começa sempre pela tentativa de recorte: o "não" valia só para a anterior.
+  f.elements.foto.onchange = () => { f.elements.recortar.checked = true; f.elements.furos.checked = false; return verFoto(); }; f.elements.recortar.onchange = f.elements.furos.onchange = verFoto;
   // A venda mudou a contagem com a janela aberta: ao fechar, a lista se atualiza, e abrir de novo mostra o número certo.
   const mudar = (corpo) => api('PATCH', `${P}produtos/${salvo}`, corpo).catch((e) => { if (e.codigo === 'ESTOQUE_MUDOU') janela.addEventListener('close', () => void rota(true), { once: true }); throw e; });
   formulario(f, async (d) => {
@@ -149,17 +158,22 @@ function editarProduto(p) {
     // Só manda a contagem se ela foi mexida, e com o número que estava na tela: o totem pode ter vendido enquanto isso.
     const daqui = { destaque: Boolean(d.destaque), ...(resta !== restava ? { estoque: resta, ...(p ? { estoqueVisto: restava } : {}) } : {}), etiquetas: cat.etiquetas.filter((e) => d[`e_${e}`]) };
     // A foto que não abre avisa antes de salvar metade.
-    const foto = d.foto?.size ? await reduzir(d.foto, 900) : null;
+    const feita = d.foto?.size ? await (pronta ?? reduzir(d.foto, 900)) : null, foto = feita && escolhida(feita), solta = Boolean(feita) && foto !== feita.cheia;
     if (deFora) await mudar(daqui);
     if (!deFora) { ler(); const corpo = { ...daqui, nome: d.nome, preco: emCentavos(d.preco), categoriaId: d.categoriaId || null, codigo: d.codigo.trim() || null, descricao: d.descricao, adicionais: grupos.map((g) => ({ ...g, opcoes: g.opcoes.map(({ texto, ...o }) => ({ ...o, preco: emCentavos(texto || '0') })) })) }; if (salvo) await mudar(corpo); else salvo = (await api('POST', P + 'produtos', corpo)).id; }
     if (p) p.estoque = resta; // se a foto falhar, a próxima tentativa parte do que já ficou salvo
-    if (foto) await api('PUT', `${P}produtos/${salvo}/imagem`, foto, { tipo: 'image/jpeg', tempo: 60_000 });
+    if (foto) await api('PUT', `${P}produtos/${salvo}/imagem${solta ? '?recorte=1' : ''}`, foto, { tipo: foto.type, tempo: 60_000 });
     fechar(); avisar('Salvo.'); rota();
   });
 }
 async function reduzir(arquivo, lado, tipo = 'image/jpeg') {
-  const i = await createImageBitmap(arquivo).catch(() => { throw new Error('Não consegui abrir essa foto. Use JPG, PNG ou WebP.'); }); const k = Math.min(1, lado / Math.max(i.width, i.height)); const t = document.createElement('canvas'); t.width = Math.round(i.width * k); t.height = Math.round(i.height * k); const x = t.getContext('2d'); if (tipo === 'image/jpeg') { x.fillStyle = '#fff'; x.fillRect(0, 0, t.width, t.height); } x.drawImage(i, 0, 0, t.width, t.height);
-  return new Promise((ok) => t.toBlob(ok, tipo, .82));
+  const i = await createImageBitmap(arquivo).catch(() => { throw new Error('Não consegui abrir essa foto. Use JPG, PNG ou WebP.'); }); const k = Math.min(1, lado / Math.max(i.width, i.height)); const t = document.createElement('canvas'); t.width = Math.max(1, Math.round(i.width * k)); t.height = Math.max(1, Math.round(i.height * k)); const x = t.getContext('2d'); if (tipo === 'image/jpeg') { x.fillStyle = '#fff'; x.fillRect(0, 0, t.width, t.height); } x.drawImage(i, 0, 0, t.width, t.height);
+  const vira = (c, como, q) => new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('Não consegui preparar essa foto. Tente outra.'))), como, q));
+  const solta = document.createElement('canvas'), y = solta.getContext('2d', { willReadFrequently: true });
+  // O Safari não escreve WebP e devolve PNG: serve do mesmo jeito, só é maior.
+  const recorta = async (furos) => { solta.width = t.width; solta.height = t.height; y.drawImage(i, 0, 0, t.width, t.height); const pontos = y.getImageData(0, 0, t.width, t.height), onde = tirarFundo(pontos, { furos }); if (!onde) return {}; y.putImageData(pontos, 0, 0); const so = y.getImageData(...onde.caixa); solta.width = so.width; solta.height = so.height; y.putImageData(so, 0, 0); return { foto: await vira(solta, 'image/webp', .88), ilhas: onde.ilhas }; };
+  const inteira = await recorta(false), vazada = inteira.ilhas ? await recorta(true) : {};
+  return { cheia: await vira(t, tipo, .82), solta: inteira.foto ?? null, vazada: vazada.foto ?? null };
 }
 function horarioDaCategoria(x) {
   abrir(html`<form><h2>Quando ${x.nome} aparece</h2><div data-h></div><p class="fila"><button class="b p">Salvar</button><button type="button" class="b" data-volta>Voltar</button></p></form>`);

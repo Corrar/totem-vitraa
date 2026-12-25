@@ -2,17 +2,18 @@
 // Quem chama diz como salvar: o painel manda para o servidor; a vitrine guarda no navegador de quem experimenta.
 import { $, contraste, coresDoLogo, html, lerLogo, medirLogo, paleta, pintar } from '/comum/util.js';
 
-const FUNDOS = [['escuro', 'Preto', 'A cor e o logo se destacam'], ['cor', 'Cor da loja', 'A marca toma a tela'], ['claro', 'Branco', 'Leve, com a cor nos botões']];
+const FUNDOS = [['cor', 'Cor da loja', 'A marca toma a tela'], ['escuro', 'Preto', 'A cor e o logo se destacam'], ['claro', 'Branco', 'Leve, com a cor nos botões']];
 const CANTOS = [['retos', 'Retos'], ['suaves', 'Suaves'], ['redondos', 'Redondos']];
 const TELAS = [['pe', 'Totem em pé', 1080, 1920], ['deitado', 'Tela deitada', 1366, 768], ['celular', 'Celular', 390, 844]];
 const PRONTAS = [['Laranja', '#ff6a00'], ['Vermelho', '#d61f26'], ['Amarelo', '#ffc400'], ['Verde', '#1f7a3d'], ['Azul', '#1257c9'], ['Roxo', '#5b2a86'], ['Rosa', '#e5398b'], ['Café', '#7a4a2b'], ['Preto', '#111111']];
-const DAQUI = ['nome', 'nomeCurto', 'chamada', 'cor', 'fundo', 'cantos', 'logo', 'capa'];
-export const identidadeDe = (loja) => Object.fromEntries(DAQUI.map((k) => [k, loja[k] ?? (k === 'fundo' ? 'escuro' : k === 'cantos' ? 'suaves' : k === 'logo' || k === 'capa' ? null : '')]));
+const LETRAS = [['cheia', 'Gorda', 'Cara de lanchonete'], ['moderna', 'Moderna', 'Discreta, serve para tudo']];
+const DAQUI = ['nome', 'nomeCurto', 'chamada', 'cor', 'fundo', 'letra', 'cantos', 'logo', 'capa'];
+export const identidadeDe = (loja) => Object.fromEntries(DAQUI.map((k) => [k, loja[k] ?? (k === 'fundo' ? 'cor' : k === 'letra' ? 'cheia' : k === 'cantos' ? 'suaves' : k === 'logo' || k === 'capa' ? null : '')]));
 
 // ── Imagem escolhida pela pessoa ──
 /** O arquivo já traz o próprio fundo: os quatro cantos são cheios. */
 const solido = ({ data, width: L, height: A }) => [0, L - 1, (A - 1) * L, A * L - 1].every((i) => data[i * 4 + 3] > 245);
-const comoTexto = (blob) => new Promise((ok, no) => { const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = no; l.readAsDataURL(blob); });
+export const comoTexto = (blob) => new Promise((ok, no) => { const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = no; l.readAsDataURL(blob); });
 /** Corta a sobra em volta do logo (transparente ou de uma cor só): é ela que deixa o logo miúdo na tela. */
 function sobra(x, L, A) {
   const { data } = x.getImageData(0, 0, L, A), canto = [data[0], data[1], data[2], data[3]], cheio = (i) => (canto[3] < 12 ? data[i + 3] >= 12 : [0, 1, 2, 3].some((k) => Math.abs(data[i + k] - canto[k]) > 18));
@@ -43,6 +44,7 @@ const FORMA = (d) => html`<form class="id-form" novalidate autocomplete="off">
     <div class="id-cores" role="group" aria-label="Cores prontas">${PRONTAS.map(([n, c]) => html`<button type="button" data-cor="${c}" aria-label="${n}" title="${n}"></button>`)}</div>
     <div class="id-cor"><label>Outra cor<input type="color" name="cor" value="${d.cor}"></label><label>Código<input name="hex" value="${d.cor}" maxlength="7" spellcheck="false" autocomplete="off" inputmode="text"></label></div></section>
   <fieldset class="id-parte"><legend>Fundo da tela inicial e do topo</legend><div class="id-opcoes">${FUNDOS.map(([v, n, s]) => opcao('fundo', v, d.fundo, html`<span class="id-mini" data-mini="${v}" aria-hidden="true"><i></i><b></b><u></u></span><span><b>${n}</b><small>${s}</small></span>`))}</div></fieldset>
+  <fieldset class="id-parte"><legend>Letra dos títulos</legend><div class="id-opcoes">${LETRAS.map(([v, n, s]) => opcao('letra', v, d.letra, html`<span class="id-letra" data-letra="${v}" aria-hidden="true">Peça aqui</span><span><b>${n}</b><small>${s}</small></span>`))}</div></fieldset>
   <fieldset class="id-parte"><legend>Cantos dos botões e das fotos</legend><div class="id-opcoes">${CANTOS.map(([v, n]) => opcao('cantos', v, d.cantos, html`<span class="id-canto" data-canto="${v}" aria-hidden="true"></span><span><b>${n}</b></span>`))}</div></fieldset>
   ${imagem('capa', 'Foto da tela inicial', 'A fachada, o prato da casa, a equipe. Ela abre a tela inicial e reveza com as fotos dos produtos. Prefira uma foto em pé.', 'image/png,image/jpeg,image/webp')}
   <section class="id-parte"><h2>Nome e frase</h2><div class="id-textos"><label>Nome da loja<input name="nome" value="${d.nome}" maxlength="60" required></label><label>Nome curto<small>Vai no topo das telas, quando o nome inteiro é comprido.</small><input name="nomeCurto" value="${d.nomeCurto}" maxlength="22"></label><label>Frase da tela inicial<small>O fim da frase sai em destaque.</small><input name="chamada" value="${d.chamada}" maxlength="60" required></label></div></section>
@@ -69,7 +71,7 @@ export function identidade(el, { loja, previa, salvar, aviso = () => undefined }
   async function vestir() {
     const minha = ++serie, { cor, fundo } = agora;
     for (const b of f.querySelectorAll('[data-cor]')) { b.style.setProperty('--c', b.dataset.cor); b.setAttribute('aria-pressed', b.dataset.cor === cor); }
-    for (const m of f.querySelectorAll('[data-mini]')) { const p = paleta(cor, m.dataset.mini); for (const [k, x] of [['fundo', p.topo], ['letra', p.sobreTopo], ['vivo', p.destaque], ['botao', p.noite]]) m.style.setProperty(`--${k}`, x); }
+    for (const m of f.querySelectorAll('[data-mini]')) { const p = paleta(cor, m.dataset.mini); for (const [k, x] of [['fundo', p.topo], ['letra', p.sobreTopo], ['grito', p.grito], ['vivo', p.destaque], ['botao', p.noite]]) m.style.setProperty(`--${k}`, x); }
     const topo = paleta(cor, fundo).topo;
     for (const qual of ['logo', 'capa']) {
       const parte = $(`[data-imagem=${qual}]`, f), url = agora[qual], ve = $('[data-ve]', parte); parte.dataset.tem = Boolean(url); $('[data-tirar]', parte).hidden = !url; ve.style.setProperty('--fundo', topo);
@@ -84,7 +86,7 @@ export function identidade(el, { loja, previa, salvar, aviso = () => undefined }
     } catch { if (minha === serie) { doLogo.hidden = true; dito.textContent = 'Não consegui ler este logo.'; } }
   }
   const pintarCor = (c, de) => { agora.cor = c; if (de !== 'cor') f.elements.cor.value = c; if (de !== 'hex') f.elements.hex.value = c; mostrar(); };
-  const encher = () => { for (const k of ['nome', 'nomeCurto', 'chamada', 'cor']) f.elements[k].value = agora[k]; f.elements.hex.value = agora.cor; for (const k of ['fundo', 'cantos']) f.elements[k].value = agora[k]; for (const p of f.querySelectorAll('[data-imagem=capa] [data-diz]')) p.textContent = ''; mostrar(); };
+  const encher = () => { for (const k of ['nome', 'nomeCurto', 'chamada', 'cor']) f.elements[k].value = agora[k]; f.elements.hex.value = agora.cor; for (const k of ['fundo', 'letra', 'cantos']) f.elements[k].value = agora[k]; for (const p of f.querySelectorAll('[data-imagem=capa] [data-diz]')) p.textContent = ''; mostrar(); };
 
   /** Um arquivo pesado que termina depois não passa na frente do que a pessoa fez por último. */
   const largar = (qual) => { vez[qual]++; preparando.delete(qual); };
