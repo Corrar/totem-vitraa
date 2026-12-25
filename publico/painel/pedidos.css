@@ -1,0 +1,48 @@
+/* A tela de Pedidos: colunas por etapa no computador, abas no celular e no tablet. */
+.tela-pedidos { display: grid; gap: 1.1em; min-width: 0; }
+.tela-pedidos .b { min-height: 48px; }
+.tela-pedidos .topo label.marca { min-height: 48px; }
+.quadro { display: grid; gap: 1em; min-width: 0; } .etapa:not(.na-aba) { display: none; } .etapa > header { display: none; }
+.abas { display: flex; gap: 6px; position: sticky; top: var(--topo-preso, 0px); z-index: 2; background: var(--papel); padding: 8px 0; box-shadow: 0 1px 0 var(--linha); }
+.abas button { flex: 1; min-width: 0; min-height: 48px; padding: .3em .4em; border: 1px solid #c9c9c9; border-radius: var(--raio); background: var(--folha); font-weight: 600; line-height: 1.1; } .abas b { font-variant-numeric: tabular-nums; margin-left: .15em; }
+.abas [aria-pressed=true] { background: #0a0a0a; border-color: #0a0a0a; color: #fff; } .abas [aria-pressed=true] b { color: var(--aceso); }
+.quadro .pedidos { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: .9em; } .quadro .pedidos:empty { display: none; }
+
+.quadro .pedido { min-width: 0; grid-template-columns: minmax(0, 1fr); padding: 1em; gap: .65em; align-content: start; } .quadro .pedido.na-espera { background: var(--papel-2); box-shadow: none; }
+.quadro .pedido header { flex-wrap: wrap; align-items: center; gap: .3em .6em; } .quadro .pedido .senha { font-size: 2.3em; }
+.tempo { margin-left: auto; font-weight: 700; font-size: 1.25em; line-height: 1.15; text-align: right; white-space: nowrap; } .tempo small { display: block; font-size: .72em; font-weight: 600; } .tempo small:empty { display: none; } .tempo:not([data-nivel=''], :empty) { padding: .25em .6em; border-radius: var(--raio); text-align: center; } .tempo[data-nivel=demora] { background: var(--oferta); color: #7a3200; box-shadow: inset 0 0 0 1px #fdc89a; } .tempo[data-nivel=atraso] { background: #b91c1c; color: #fff; }
+.quem { display: flex; flex-wrap: wrap; align-items: center; gap: .3em .7em; } .quem > b { font-size: 1.1em; min-width: 0; overflow-wrap: anywhere; }
+.consumo { padding: .22em .8em; border: 2px solid #0a0a0a; border-radius: 10px; font-weight: 700; } .consumo[data-v=levar] { background: #0a0a0a; color: #fff; }
+.quadro .itens { display: grid; gap: .55em; padding: .65em 0; border-block: 1px solid var(--linha); } .quadro .itens li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .6em; padding: 0; border: 0; justify-content: start; align-items: start; } .itens li > div { display: grid; justify-items: start; overflow-wrap: anywhere; }
+.qtd { min-width: 2.1em; text-align: center; font-size: 1.15em; line-height: 1.5; padding: 0 .35em; border-radius: 8px; background: var(--suave); color: var(--cor-texto); font-variant-numeric: tabular-nums; } .item { font-size: 1.25em; font-weight: 700; line-height: 1.35; } .extra { font-size: 1.05em; font-weight: 600; color: var(--tinta); } .quadro .pedido .obs { margin-top: .2em; font-size: 1.05em; }
+.conta { display: flex; flex-wrap: wrap; align-items: center; gap: .35em .5em; } .conta > b { font-size: 1.1em; margin-right: .2em; font-variant-numeric: tabular-nums; } .conta .tag { font-size: .85em; }
+.quadro .pedido .acoes { display: flex; flex-wrap: wrap; gap: .5em; } .acoes .b.p { flex: 1; min-height: 56px; font-size: 1.1em; padding: .3em .8em; line-height: 1.15; } .acoes [data-mais] { min-width: 76px; min-height: 56px; padding: .3em .9em; margin-left: auto; } .acoes .inteiro { flex: 1 0 100%; }
+.extras { display: grid; gap: .5em; scroll-margin: 5em 0 1.2em; } .par { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .5em; } .extras .b, .par .b { padding: .3em .5em; line-height: 1.2; } .extras .separa { margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--linha); display: grid; }
+.vazia { padding: 1.4em 0; }
+
+.parados { display: grid; gap: .6em; } .parado { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .4em 1.1em; align-items: center; padding: .55em .7em .55em 1.1em; border: 2px solid var(--erro); border-radius: var(--raio-g); background: var(--folha); } .parado .senha { font-size: 1.9em; } .parado div p { overflow-wrap: anywhere; } .parado .motivo { color: #991b1b; font-weight: 500; } .parado .acoes { display: flex; flex-wrap: wrap; gap: .5em; } .parado .acoes .b.p { flex: none; min-height: 48px; font-size: 1em; padding: .4em 1.2em; } .parados details .parado { margin-top: .6em; } .parados summary { min-height: 48px; align-content: center; }
+
+.encerrados summary { min-height: 48px; align-content: center; width: fit-content; padding: 0 .6em 0 .2em; } .encerrados summary b { font-variant-numeric: tabular-nums; margin-left: .15em; } .encerrados .pedidos { padding-top: .6em; align-items: stretch; }
+.encerrados .pedido.feito { opacity: 1; background: var(--papel-2); box-shadow: none; gap: .5em; padding: 1em; align-content: start; } .encerrados .pedido header { align-items: baseline; } .encerrados .pedido .senha { font-size: 1.6em; } .encerrados .par { align-self: end; } .encerrados .tag.neutra { background: var(--folha); }
+
+.desfazer { position: fixed; z-index: 4; bottom: calc(var(--baixo, env(safe-area-inset-bottom)) + 1em); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 1em; max-width: calc(100vw - 32px); padding: 6px 6px 6px 1.4em; border-radius: 99px; background: #0a0a0a; color: #fff; font-weight: 500; white-space: nowrap; box-shadow: 0 12px 32px rgba(10, 10, 10, .3); animation: sobe .18s ease-out; }
+.desfazer button { min-height: 48px; padding: 0 1.4em; border: 0; border-radius: 99px; background: var(--aceso); color: #0a0a0a; font-weight: 700; } .desfazer button:focus-visible { outline-color: #fff; }
+/* O aviso de erro do painel sai no mesmo lugar: um não cobre o outro. */ body:has(#recado:not([hidden])) .desfazer { bottom: calc(var(--baixo, 0px) + 5.5em); }
+@keyframes sobe { from { opacity: 0; transform: translateY(12px); } }
+
+@media (max-width: 800px) {
+  body:has(#recado:not([hidden])) .desfazer { bottom: calc(var(--baixo, 0px) + 7em); } .tela-pedidos .topo { align-items: center; gap: .2em .9em; } .tela-pedidos h1 { flex: 1 0 auto; font-size: 2.2em; } .tela-pedidos .topo .fila { display: contents; }
+  .parado { grid-template-columns: auto minmax(0, 1fr); padding: .8em 1em; } .parado .senha { font-size: 1.6em; } .parado .acoes { grid-column: 1 / -1; } .parado .acoes .b, .parado .acoes .b.p { flex: 1; padding: .3em .5em; }
+}
+@media (min-width: 1100px) {
+  .abas { display: none; } .tela-pedidos { margin-bottom: -4em; }
+  .etapas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1em; } [data-colunas="2"] .etapas { grid-template-columns: repeat(2, minmax(0, 1fr)); } .etapas > .nota { grid-column: 1 / -1; }
+  /* Cada coluna rola sozinha, até o fim da tela: chamar um pedido não tira a outra coluna do lugar. */
+  .etapa, .etapa:not(.na-aba) { display: grid; grid-template-rows: auto minmax(0, 1fr); height: max(26em, calc(100dvh - var(--acima, 11em) - 5.6em)); background: var(--papel-2); border: 1px solid var(--linha); border-radius: var(--raio-g); overflow: hidden; container-type: inline-size; }
+  .etapa > header { display: flex; align-items: center; justify-content: space-between; gap: .6em; padding: .75em 1em; border-bottom: 1px solid var(--linha); background: var(--folha); } .etapa h2 { font-size: 1.35em; outline-offset: 2px; } .etapa h2 b { display: inline-block; min-width: 1.7em; text-align: center; margin-left: .3em; padding: .2em .45em; border-radius: 99px; background: #0a0a0a; color: #fff; font: 700 .72em/1.2 Texto, sans-serif; font-variant-numeric: tabular-nums; vertical-align: .12em; }
+  .etapa .pedidos { overflow: auto; padding: .8em; align-content: start; overscroll-behavior: contain; } .etapa .pedidos .pedido { box-shadow: var(--sombra); } .etapa .vazia { padding: 1.2em 1em; }
+}
+@container (max-width: 290px) { .etapa .pedidos { padding: .5em; } .quadro .pedido { padding: .8em; } .quadro .pedido .senha { font-size: 2em; } .tempo { font-size: 1em; } .tempo:not([data-nivel=''], :empty) { padding: .25em .45em; } .acoes .b.p { font-size: 1em; padding: .3em .4em; } .acoes [data-mais] { min-width: 58px; padding: .3em .5em; } }
+/* Tela larga: a cozinha ganha o dobro do espaço, com dois pedidos lado a lado. */
+@media (min-width: 1500px) { [data-colunas="3"] .etapas { grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr) minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .desfazer { animation: none; } }

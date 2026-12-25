@@ -166,7 +166,11 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
   painel('PUT', '/pix', async (c, l) => { limites.testar.usar(l.id); const t = texto((await c.corpo()).token, 'Access Token', 300, 20); if (!/^[\x21-\x7e]+$/.test(t)) throw invalido('Access Token inválido.'); await lojas.conectarPix(l, t); return { ok: true }; });
   painel('DELETE', '/pix', async (_c, l) => { await lojas.desconectarPix(l); return { ok: true }; });
 
-  painel('GET', '/aparelhos', (_c, l) => ({ aparelhos: db.prepare('SELECT id, nome, letra, imprime, tipo, visto_em AS vistoEm, criado_em AS criadoEm FROM aparelhos WHERE loja_id = ? AND revogado_em IS NULL ORDER BY letra').all(l.id), agora: Date.now() }));
+  /** A TV conta, a cada consulta, se o som dela está ligado: muda, ela chama a senha e ninguém ouve. */
+  const somDaTv = new Map<string, boolean>();
+  /** As TVs ligadas agora. `som`: true, false ou null (ainda não contou). */
+  const tvs = (loja: string) => (db.prepare(`SELECT id FROM aparelhos WHERE loja_id = ? AND tipo = 'senhas' AND revogado_em IS NULL AND visto_em > ?`).all(loja, Date.now() - 100_000) as { id: string }[]).map(({ id }) => ({ id, som: somDaTv.get(id) ?? null }));
+  painel('GET', '/aparelhos', (_c, l) => { const som = new Map(tvs(l.id).map((x) => [x.id, x.som])); return { aparelhos: (db.prepare('SELECT id, nome, letra, imprime, tipo, visto_em AS vistoEm, criado_em AS criadoEm FROM aparelhos WHERE loja_id = ? AND revogado_em IS NULL ORDER BY letra').all(l.id) as { id: string }[]).map((x) => ({ ...x, som: som.get(x.id) ?? null })), agora: Date.now() }; });
   painel('POST', '/aparelhos', async (c, l) => {
     limites.vincular.usar(l.id);
     const b = await c.corpo(); const codigo = texto(b.codigo, 'Código', 20).replace(/\D/g, ''); const nome = texto(b.nome, 'Nome do aparelho', 40); const imprime = b.imprime === undefined ? false : logico(b.imprime, 'Imprime');
@@ -207,9 +211,13 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) throw invalido('Dia: use AAAA-MM-DD.');
     const nomes = new Map((db.prepare('SELECT id, nome FROM aparelhos WHERE loja_id = ?').all(l.id) as { id: string; nome: string }[]).map((a) => [a.id, a.nome]));
     const ver = (x: ReturnType<Pedidos['listar']>) => x.map((p) => pedidos.paraPainel(p, nomes));
-    return { dia, hoje, pedidos: ver([...pedidos.listar(l.id, dia), ...(dia === hoje ? pedidos.deOntem(l.id, hoje) : [])]), problemas: ver(pedidos.comProblema(l.id)) };
+    return { dia, hoje, pedidos: ver([...pedidos.listar(l.id, dia), ...(dia === hoje ? pedidos.deOntem(l.id, hoje) : [])]), problemas: ver(pedidos.comProblema(l.id)), agora: Date.now(), tvMuda: tvs(l.id).some((x) => x.som === false) };
   });
-  painel('POST', '/pedidos/:id/:acao', (c, l) => { pedidos.agir(l.id, c.params.id, umDe(c.params.acao, 'Ação', ['concluir', 'cancelar', 'reenviar', 'ja-esta-no-pdv', 'receber', 'pronto'] as const)); return { ok: true }; });
+  painel('POST', '/pedidos/:id/:acao', async (c, l) => {
+    const acao = umDe(c.params.acao, 'Ação', ['concluir', 'cancelar', 'reenviar', 'ja-esta-no-pdv', 'receber', 'pronto', 'desfazer'] as const);
+    if (acao !== 'desfazer') return { ok: true, desfazMs: pedidos.agir(l.id, c.params.id, acao) };
+    pedidos.desfazer(l.id, c.params.id, umDe((await c.corpo()).acao, 'O que desfazer', ['receber', 'pronto', 'concluir'] as const)); return { ok: true, desfazMs: 0 };
+  });
 
   // ── Vínculo do aparelho ──
   rotas.em('POST', '/api/vinculo', async (c) => {
@@ -280,7 +288,7 @@ export function criarApp(cfg: Config, opcoes: { rodadas?: boolean } = {}): App {
   });
 
   // ── TV de senhas ──
-  rotas.em('GET', '/api/senhas/estado', (c) => { const a = aparelhoDe(c, 'senhas'); c.gravarCookie('tela', c.cookie('tela')!, APARELHO_S); const l = lojas.obter(a.loja_id); return { versao, loja: { nome: l.nome, cor: l.config.cor, logo: l.config.logo, fundo: l.config.fundo, cantos: l.config.cantos, letra: l.config.letra }, espera: inteligencia.espera(db, l.id), ...pedidos.paraSenhas(l.id) }; });
+  rotas.em('GET', '/api/senhas/estado', (c) => { const a = aparelhoDe(c, 'senhas'); const som = c.busca.get('som'); if (som === '0' || som === '1') { if (somDaTv.get(a.id) !== (som === '1')) eventos.avisar(`loja:${a.loja_id}`, 'tv'); somDaTv.set(a.id, som === '1'); } c.gravarCookie('tela', c.cookie('tela')!, APARELHO_S); const l = lojas.obter(a.loja_id); return { versao, loja: { nome: l.nome, cor: l.config.cor, logo: l.config.logo, fundo: l.config.fundo, cantos: l.config.cantos, letra: l.config.letra }, espera: inteligencia.espera(db, l.id), ...pedidos.paraSenhas(l.id) }; });
   rotas.em('GET', '/api/senhas/eventos', (c) => { const a = aparelhoDe(c, 'senhas'); eventos.ouvir([`senhas:${a.loja_id}`, `aparelho:${a.id}`], c.res); });
   totem('POST', '/pedidos/:id/desistir', (c, a) => pedidos.desistir(a, c.params.id));
 
