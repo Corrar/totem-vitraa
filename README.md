@@ -26,6 +26,11 @@ npm run demo
 Abra `http://localhost:3500/painel/` e entre com `demo@totem.test` / `demonstracao`. É uma lanchonete
 inventada, com 60 dias de vendas. O totem fica em `/totem/` e a TV de senhas em `/senhas/`.
 
+![Pedidos no painel da loja, uma coluna por etapa](docs/imagens/pedidos.png)
+
+Cada pedido anda por três colunas (A receber, Preparar, Chamados) com um botão por vez, mostra há quanto tempo espera e
+receber, chamar e entregar têm "Desfazer" por alguns segundos. No celular, as colunas viram abas e o menu fica embaixo.
+
 ![Produtos no painel da loja](docs/imagens/painel.png)
 
 **Só para ver o desenho**, sem instalar nada: `npm run vitrine` monta a pasta `vitrine/`, uma página parada com o totem de verdade, o cardápio da demonstração e pedido e Pix de mentira. Em `/marca/` dá para experimentar outra identidade: fica guardada só no navegador de quem experimenta. É ela que o `vercel.json` publica. O sistema que atende a loja precisa do servidor e do banco: siga a próxima parte.
@@ -128,8 +133,10 @@ passasse a mercadoria. Sem impressora no totem, o painel mostra os mesmos códig
 ## Fácil para qualquer pessoa
 
 - **As categorias ficam numa coluna de fotos**, ao lado dos produtos, em qualquer tela. No totem em pé, a oferta da vez
-  fica numa faixa em cima, e embaixo ficam a sacola com o subtotal e os botões "Cancelar" e "Confirmar pedido". Em tela
-  deitada, a sacola fica sempre à vista, na lateral.
+  fica numa faixa em cima, e embaixo uma barra só: quantos itens, "Conferir pedido" e o total. "Cancelar" fica no alto,
+  longe do dedo. Em tela deitada, a sacola fica sempre à vista, na lateral.
+- **O que é obrigatório vem primeiro**, e com uma resposta só a tela passa sozinha para a próxima. Na sacola dá para
+  mudar os adicionais ou trocar o item por outro sem começar de novo, e o que foi tirado volta com "Desfazer".
 - **Montar o lanche é um passo por vez**: etapas numeradas, uma pergunta em cada, dizendo quantas opções cabem e se é
   obrigatória.
 - **Peças de vidro próprias**, sem biblioteca (`publico/comum/vidro.js`): lista que nasce do botão, com busca e teclado;
