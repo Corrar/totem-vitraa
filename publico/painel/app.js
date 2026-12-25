@@ -1,8 +1,9 @@
 import { $, api, aplicarMarca, html, pintar, reais, tirarFundo } from '/comum/util.js';
 import { comoTexto, identidade } from '/comum/identidade.js';
-import { aDescontar, codigos, imprimir } from '/comum/cupom.js';
+import { imprimir } from '/comum/cupom.js';
 import { vestirListas } from '/comum/vidro.js';
 import { numeros } from '/painel/numeros.js';
+import { telaPedidos } from '/painel/pedidos.js';
 import { promocoes } from '/painel/promocoes.js';
 import { abrir, avisar, campo, confirmar, emCentavos, emReais, fechar, formulario, hora, horarioDito, horarios, janela, lista, marca, quando, quandoSair } from '/painel/pecas.js';
 
@@ -29,7 +30,7 @@ function sair() { eventos?.close(); eventos = null; loja = null; fechar(); void 
 quandoSair(() => loja && sair());
 
 // ── Casca ──
-const PAGINAS = { pedidos: ['Pedidos', pedidos], numeros: ['Números e dicas', numeros], produtos: ['Produtos', produtos], promocoes: ['Promoções', (c) => promocoes(c, loja, rota)], aparelhos: ['Aparelhos', aparelhos], conexao: ['Conexão com o PDV', conexao], pix: ['Pix', pix], identidade: ['Identidade visual', aIdentidade], loja: ['Loja e atendimento', aLoja] };
+const PAGINAS = { pedidos: ['Pedidos', (c) => tela.pagina(c)], numeros: ['Números e dicas', numeros], produtos: ['Produtos', produtos], promocoes: ['Promoções', (c) => promocoes(c, loja, rota)], aparelhos: ['Aparelhos', aparelhos], conexao: ['Conexão com o PDV', conexao], pix: ['Pix', pix], identidade: ['Identidade visual', aIdentidade], loja: ['Loja e atendimento', aLoja] };
 const pagina = () => (location.hash.slice(2).split('?')[0] in PAGINAS ? location.hash.slice(2).split('?')[0] : 'pedidos');
 let vez = 0, busca = '';
 /** `quieta`: atualiza sem apagar a tela antes, para quem está usando. */
@@ -43,18 +44,19 @@ async function rota(quieta = false) {
 function menu() { const id = pagina(); pintar($('.menu'), html`<strong data-letra="${loja.nome.trim().slice(0, 1).toUpperCase()}">${loja.nome}</strong>${Object.entries(PAGINAS).map(([k, [t]]) => html`<a href="#/${k}" ${k === id ? 'aria-current=page' : ''}>${t}${k === 'pedidos' && problemas ? html`<span class="conta" aria-label="${problemas} com falha">${problemas}</span>` : ''}</a>`)}<button type="button">Sair</button>`); $('.menu button').onclick = async () => { await api('POST', P + 'sair', {}).catch(() => undefined); sair(); }; }
 addEventListener('hashchange', () => { busca = ''; void rota(); });
 /** `dados.pedidos` é sempre hoje (o do servidor); `dados.visto`, o dia que está na tela. */
-async function contar() { const r = await api('GET', P + 'pedidos'); if (!loja) return; anunciar(r.pedidos); dados.pedidos = r; loja.hoje = r.hoje; if (!diaVisto) dados.visto = r; problemas = r.problemas.length; if ($('.menu')) menu(); }
+async function contar() { const r = await api('GET', P + 'pedidos'); if (!loja) return; r.recebidoEm = Date.now(); anunciar(r.pedidos); dados.pedidos = r; loja.hoje = r.hoje; if (!tela.dia()) dados.visto = r; problemas = r.problemas.length; if ($('.menu')) menu(); }
 async function atualizarPedidos() {
   // Sessão vencida não pode parecer um dia sem movimento: volta para a tela de entrar.
   try { await contar(); } catch (e) { if (e.status === 401 && loja) sair(); }
-  if (!loja) return; const dia = diaVisto;
-  if (dia) { const r = await api('GET', `${P}pedidos?dia=${dia}`).catch(() => null); if (r && diaVisto === dia) dados.visto = r; }
-  if (pagina() === 'pedidos') listarPedidos();
+  if (!loja) return; const dia = tela.dia();
+  if (dia) { const r = await api('GET', `${P}pedidos?dia=${dia}`).catch(() => null); if (r && tela.dia() === dia) dados.visto = r; }
+  if (pagina() === 'pedidos') tela.listar();
 }
 function ouvir() {
   if (eventos) return; eventos = new EventSource(P + 'eventos'); let t;
   eventos.addEventListener('pedido', (e) => { const { novo, id } = JSON.parse(e.data); if (novo) novos.add(id); clearTimeout(t); t = setTimeout(atualizarPedidos, 150); });
   eventos.addEventListener('loja', async () => { loja = await lerLoja().catch(() => loja); const digitando = pagina() === 'aparelhos' && [...document.querySelectorAll('.conteudo form input')].some((i) => (i.type === 'checkbox' ? i.checked !== i.defaultChecked : i.value !== i.defaultValue)); if (['produtos', 'aparelhos'].includes(pagina()) && !janela.open && !digitando) rota(true); });
+  eventos.addEventListener('tv', () => void atualizarPedidos());
   // Conexão que voltou pode ter perdido pedido no meio.
   eventos.onopen = () => void atualizarPedidos();
   // O navegador desiste de vez quando o servidor responde com erro (atualizando, por exemplo): começa outra.
@@ -72,47 +74,9 @@ function anunciar(pedidos) {
   bipe(); if (localStorage.getItem('imprimir') === '1') for (const p of chegaram) imprimir(p, loja);
 }
 
-// ── Pedidos ──
-let diaVisto = null;
-const ENVIO = { pendente: ['neutra', 'Na fila para o PDV'], enviando: ['neutra', 'Enviando ao PDV'], enviado: ['ok', 'No PDV'], falhou: ['ruim', 'O PDV recusou'], incerto: ['ruim', 'Confira no PDV'], dispensado: null };
-const ESTADO = { aguardando_pagamento: ['', 'Esperando o Pix'], cancelando: ['neutra', 'Cancelando o Pix'], cancelado: ['neutra', 'Cancelado'], concluido: ['neutra', 'Concluído'], confirmado: null };
-const tag = (x) => (x ? html`<span class="tag ${x[0]}">${x[1]}</span> ` : '');
-async function pedidos(c) {
-  diaVisto = null; await contar();
-  pintar(c, html`<div class="topo"><h1>Pedidos</h1><div class="fila"><input type="date" aria-label="Dia" value="${dados.pedidos.dia}" max="${dados.pedidos.dia}"><span>${marca('Som', 'som', localStorage.getItem('som') !== '0')}</span><span>${marca('Imprimir pedido novo aqui', 'imprimir', localStorage.getItem('imprimir') === '1')}</span></div></div><div data-alertas class="alertas" role="status"></div><div data-lista class="pedidos"></div>`);
-  void mostrarAlertas($('[data-alertas]', c));
-  $('[type=date]', c).onchange = (e) => { diaVisto = e.target.value && e.target.value !== loja.hoje ? e.target.value : null; void atualizarPedidos(); };
-  $('[name=som]', c).onchange = (e) => { localStorage.setItem('som', e.target.checked ? '1' : '0'); if (e.target.checked) bipe(); }; $('[name=imprimir]', c).onchange = (e) => localStorage.setItem('imprimir', e.target.checked ? '1' : '0');
-  listarPedidos($('[data-lista]', c));
-}
-async function mostrarAlertas(el = $('[data-alertas]')) {
-  if (!el) return; const { alertas } = await api('GET', P + 'alertas').catch(() => ({ alertas: [] }));
-  pintar(el, alertas.map((a) => html`<p class="${a.nivel === 'grave' ? 'falha' : 'atencao'}">${a.texto}${a.onde === 'pedidos' ? '' : html` <a href="#/${a.onde}">Ver</a>`}</p>`));
-}
-setInterval(() => { if (loja && !document.hidden) { void mostrarAlertas(); void atualizarPedidos(); } }, 60_000);
-function listarPedidos(l = $('[data-lista]')) {
-  if (!l) return; const doDia = dados.visto.pedidos;
-  // Virou a meia-noite com o painel aberto: o calendário anda junto.
-  const d = $('.topo [type=date]'); if (d && d.max !== loja.hoje) { d.max = loja.hoje; if (!diaVisto) d.value = loja.hoje; }
-  const antigos = diaVisto ? [] : dados.pedidos.problemas.filter((x) => !doDia.some((y) => y.id === x.id)); const ps = [...antigos, ...doDia];
-  pintar(l, ps.length ? ps.map(cartaoPedido) : html`<p class="nota">Nenhum pedido neste dia. Eles aparecem aqui na hora.</p>`);
-  l.onclick = async (e) => {
-    const b = e.target.closest('[data-a]'); if (!b) return; const p = ps.find((x) => x.id === b.dataset.id); const a = b.dataset.a;
-    if (a === 'imprimir') return imprimir(p, loja);
-    if (a === 'codigos') return void abrir(html`<div class="topo"><h2>Senha ${p.senha}</h2><button class="b" data-fechar>Fechar</button></div><p class="nota">Leia os códigos na tela com o leitor do caixa.</p>${aDescontar(p) ? html`<p class="atencao">Dê desconto de <b>${reais(aDescontar(p))}</b> no caixa: o total no totem foi ${reais(p.total)}.</p>` : ''}<ol class="codigos">${codigos(p, loja.repetirCodigo)}</ol>`);
-    if (a === 'cancelar' && !await confirmar(`Cancelar o pedido ${p.senha}?`, `${!p.pago || !p.total ? 'O cliente não será avisado.' : p.pagamento === 'pix' ? 'O Pix já foi pago. Cancelar aqui não devolve o dinheiro: faça a devolução no Mercado Pago ou no seu PDV.' : 'O cliente já pagou no caixa: devolva o dinheiro.'}${p.envio === 'enviado' ? ' O pedido já está no PDV: cancele lá também.' : p.envio === 'incerto' ? ' O pedido pode ter chegado ao PDV: confira e cancele lá também.' : ''}`, 'Cancelar o pedido')) return;
-    if (a === 'reenviar' && p.envio === 'incerto' && !await confirmar('O pedido já está no PDV?', 'O PDV recebeu este pedido e não respondeu. Procure por ele antes: se já estiver lá, enviar de novo cria outro igual.', 'Não está, enviar de novo')) return;
-    b.disabled = true; try { await api('POST', `${P}pedidos/${p.id}/${a}`, {}); } catch (erro) { avisar(erro.message); } await atualizarPedidos(); void mostrarAlertas();
-  };
-}
-function cartaoPedido(p) {
-  const ruim = ['falhou', 'incerto'].includes(p.envio), feito = ['concluido', 'cancelado'].includes(p.estado); const b = (a, t, k = '') => html`<button class="b m ${k}" data-a="${a}" data-id="${p.id}">${t}</button>`;
-  return html`<article class="pedido ${ruim && !feito ? 'falhou' : ''} ${feito ? 'feito' : ''}"><header><p class="senha">${p.senha}</p><span>${p.dia && p.dia !== loja.hoje ? `${p.dia.split('-').reverse().slice(0, 2).join('/')} ` : ''}${hora(p.criadoEm)}${p.nome ? html`<br>${p.nome}` : ''}${p.consumo ? html`<br>${p.consumo === 'aqui' ? 'Comer aqui' : 'Para levar'}` : ''}</span></header>
-    <p>${tag(!p.total && p.pago ? ['ok', 'Nada a pagar'] : p.pago ? ['ok', p.pagamento === 'pix' ? 'Pago com Pix' : 'Pago'] : p.estado === 'confirmado' ? ['', 'Paga no caixa'] : null)}${tag(p.prontoEm && p.estado === 'confirmado' ? ['ok', `Chamado às ${hora(p.prontoEm)}`] : null)}${tag(ESTADO[p.estado])}${p.estado === 'confirmado' || p.pago ? tag(ENVIO[p.envio]) : ''}${p.numeroExterno ? html`<span class="tag neutra">PDV nº ${p.numeroExterno}</span>` : ''}</p>
-    <ul>${p.itens.map((i) => html`<li><span>${i.quantidade}× ${i.nome}${i.opcoes.map((o) => html`<small>${o.nome}</small>`)}${i.obs ? html`<strong class="obs">${i.obs}</strong>` : ''}</span><span>${reais(i.total)}</span></li>`)}${p.desconto ? html`<li><span>Cupom ${p.cupom}</span><span>− ${reais(p.desconto)}</span></li>` : ''}</ul><p class="topo"><b>Total</b><b>${reais(p.total)}</b></p>
-    ${p.avisos.map((a) => html`<p class="atencao">${a}</p>`)}${p.erro && !feito ? html`<p class="falha">${p.erro}</p>` : ''}
-    <p class="fila">${ruim && p.estado !== 'cancelado' ? html`${b('reenviar', 'Enviar de novo', 'p')}${b('ja-esta-no-pdv', 'Já está no PDV')}` : ''}${p.estado === 'confirmado' ? html`${p.pago ? '' : b('receber', 'Recebi no caixa', ruim ? '' : 'p')}${loja.modo === 'comida' ? b('pronto', p.prontoEm ? 'Chamar de novo' : 'Pronto: chamar', p.pago && !ruim && !p.prontoEm ? 'p' : '') : ''}${b('concluir', 'Concluir', p.pago && !ruim && (p.prontoEm || loja.modo !== 'comida') ? 'p' : '')}` : ''}${p.estado === 'cancelado' ? '' : html`${b('imprimir', 'Imprimir')}${loja.codigosNoCupom ? b('codigos', 'Códigos na tela') : ''}`}${feito || ['cancelando', 'aguardando_pagamento'].includes(p.estado) ? '' : b('cancelar', 'Cancelar', 'perigo')}</p></article>`;
-}
+// ── Pedidos ── (a tela fica em pedidos.js)
+const tela = telaPedidos({ loja: () => loja, dados: () => dados, contar, atualizar: atualizarPedidos, bipe });
+setInterval(() => { if (loja && !document.hidden) { void tela.alertas(); void atualizarPedidos(); } }, 60_000);
 
 // ── Produtos ──
 async function produtos(c) {
