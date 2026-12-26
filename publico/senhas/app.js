@@ -77,5 +77,6 @@ async function vincular() {
 }
 setInterval(() => { if (est) void carregar(); }, 20_000);
 const acordado = () => navigator.wakeLock?.request('screen').catch(() => undefined); document.addEventListener('visibilitychange', () => { if (!document.hidden) { void acordado(); void carregar(); } });
-addEventListener('resize', () => { if (!chamando) desenhar(); }); void document.fonts.ready.then(() => { if (!chamando) desenhar(); });
+// Mudou o espaço da lista (a faixa do som apareceu, a janela virou) ou chegou a letra da marca: mede de novo o que cabe, antes de alguém ver uma senha cortada.
+const medir = () => { if (!chamando) desenhar(); }; new ResizeObserver(medir).observe(tela); document.fonts.addEventListener('loadingdone', medir);
 void acordado(); void ligarSom(false); void carregar();
